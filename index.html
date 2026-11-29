@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Entreno Rodillo - Plan Completo</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #111; color: #eee; margin: 0; padding: 20px; text-align: center; }
+  h1 { font-size: 1.4rem; margin-bottom: 10px; }
+  #status { margin: 10px 0; color: #aaa; }
+  button, select { background: #0066cc; color: white; border: none; padding: 12px 24px; font-size: 1.1rem; border-radius: 8px; cursor: pointer; margin: 8px; }
+  button:disabled { background: #444; }
+  select { background: #333; }
+  .big { font-size: 5rem; font-weight: bold; margin: 10px 0; }
+  .label { font-size: 0.9rem; color: #aaa; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 15px; max-width: 800px; margin: 20px auto; }
+  .card { background: #222; padding: 15px; border-radius: 12px; }
+  #workout { background: #1a1a1a; padding: 15px; border-radius: 12px; margin: 20px auto; max-width: 700px; text-align: left; }
+  .interval { margin: 6px 0; padding: 8px; border-radius: 6px; }
+  .active { background: #0a4; color: white; font-weight: bold; }
+  .past { opacity: 0.5; }
+</style>
+</head>
+<body>
+
+<h1>Entreno Rodillo – Plan Base</h1>
+<div id="status">Desconectado</div>
+
+<select id="sessionSelect">
+  <option value="s1_mar">Semana 1 – Martes (Tempo 3×10)</option>
+  <option value="s1_mie">Semana 1 – Miércoles (Sweet Spot 4×8)</option>
+  <option value="s1_vie">Semana 1 – Viernes (Intervalos 6×3)</option>
+  <option value="s2_mar">Semana 2 – Martes (Sweet Spot 4×8)</option>
+  <option value="s2_mie">Semana 2 – Miércoles (Tempo 3×12)</option>
+  <option value="s2_vie">Semana 2 – Viernes (Intervalos 5×4)</option>
+  <option value="s3_mar">Semana 3 – Martes (Sweet Spot 4×10)</option>
+  <option value="s3_mie">Semana 3 – Miércoles (Tempo 2×15)</option>
+  <option value="s3_vie">Semana 3 – Viernes (Intervalos 6×3)</option>
+  <option value="s4_mar">Semana 4 – Martes (Sweet Spot 5×8)</option>
+  <option value="s4_mie">Semana 4 – Miércoles (Tempo 3×12)</option>
+  <option value="s4_vie">Semana 4 – Viernes (Intervalos 5×4)</option>
+</select>
+<br>
+<button id="connectBtn">Conectar Power Meter (ThinkRider A1)</button>
+<button id="startBtn" disabled>Iniciar Entrenamiento</button>
+
+<div class="grid">
+  <div class="card">
+    <div class="label">POTENCIA</div>
+    <div class="big" id="power">--</div>
+    <div class="label">vatios</div>
+  </div>
+  <div class="card">
+    <div class="label">CADENCIA</div>
+    <div class="big" id="cadence">--</div>
+    <div class="label">rpm</div>
+  </div>
+  <div class="card">
+    <div class="label">OBJETIVO</div>
+    <div class="big" id="target">--</div>
+    <div class="label">vatios</div>
+  </div>
+  <div class="card">
+    <div class="label">PROMEDIO</div>
+    <div class="big" id="avgPower">--</div>
+    <div class="label">vatios</div>
+  </div>
+</div>
+
+<div id="workout">
+  <strong id="workoutTitle">Selecciona una sesión</strong>
+  <div id="intervals"></div>
+</div>
+
+<script>
+const CPS_UUID = '00001818-0000-1000-8000-00805f9b34fb';
+const CPM_UUID = '00002a63-0000-1000-8000-00805f9b34fb';
+
+const sessions = {
+  s1_mar: {
+    name: 'S1 Martes – Tempo 3×10',
+    steps: [
+      { name: 'Calentamiento', duration: 600, target: 80 },
+      { name: 'Tempo 1', duration: 600, target: 105 },
+      { name: 'Recuperación', duration: 300, target: 75 },
+      { name: 'Tempo 2', duration: 600, target: 105 },
+      { name: 'Recuperación', duration: 300, target: 75 },
+      { name: 'Tempo 3', duration: 600, target: 105 },
+      { name: 'Enfriamiento', duration: 600, target: 70 }
+    ]
+  },
+  s1_mie: {
+    name: 'S1 Miércoles – Sweet Spot 4×8',
+    steps: [
+      { name: 'Calentamiento', duration: 600, target: 80 },
+      { name: 'SS 1', duration: 480, target: 112 },
+      { name: 'Recuperación', duration: 240, target: 75 },
+      { name: 'SS 2', duration: 480, target: 112 },
+      { name: 'Recuperación', duration: 240, target: 75 },
+      { name: 'SS 3', duration: 480, target: 112 },
+      { name: 'Recuperación', duration: 240, target: 75 },
+      { name: 'SS 4', duration: 480, target: 112 },
+      { name: 'Enfriamiento', duration: 600, target: 70 }
+    ]
+  },
+  s1_vie: {
+    name: 'S1 Viernes – Intervalos 6×3',
+    steps: [
+      { name: 'Calentamiento', duration: 600, target: 80 },
+      { name: 'Int 1', duration: 180, target: 124 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'Int 2', duration: 180, target: 124 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'Int 3', duration: 180, target: 124 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'Int 4', duration: 180, target: 124 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'Int 5', duration: 180, target: 124 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'Int 6', duration: 180, target: 124 },
+      { name: 'Enfriamiento', duration: 600, target: 70 }
+    ]
+  },
+  s2_mar: {
+    name: 'S2 Martes – Sweet Spot 4×8',
+    steps: [
+      { name: 'Calentamiento', duration: 600, target: 80 },
+      { name: 'SS 1', duration: 480, target: 113 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'SS 2', duration: 480, target: 113 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'SS 3', duration: 480, target: 113 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'SS 4', duration: 480, target: 113 },
+      { name: 'Enfriamiento', duration: 600, target: 70 }
+    ]
+  },
+  s2_mie: {
+    name: 'S2 Miércoles – Tempo 3×12',
+    steps: [
+      { name: 'Calentamiento', duration: 600, target: 80 },
+      { name: 'Tempo 1', duration: 720, target: 105 },
+      { name: 'Recuperación', duration: 240, target: 75 },
+      { name: 'Tempo 2', duration: 720, target: 105 },
+      { name: 'Recuperación', duration: 240, target: 75 },
+      { name: 'Tempo 3', duration: 720, target: 105 },
+      { name: 'Enfriamiento', duration: 600, target: 70 }
+    ]
+  },
+  s2_vie: {
+    name: 'S2 Viernes – Intervalos 5×4',
+    steps: [
+      { name: 'Calentamiento', duration: 600, target: 80 },
+      { name: 'Int 1', duration: 240, target: 126 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'Int 2', duration: 240, target: 126 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'Int 3', duration: 240, target: 126 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'Int 4', duration: 240, target: 126 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'Int 5', duration: 240, target: 126 },
+      { name: 'Enfriamiento', duration: 600, target: 70 }
+    ]
+  },
+  s3_mar: {
+    name: 'S3 Martes – Sweet Spot 4×10',
+    steps: [
+      { name: 'Calentamiento', duration: 600, target: 80 },
+      { name: 'SS 1', duration: 600, target: 113 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'SS 2', duration: 600, target: 113 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'SS 3', duration: 600, target: 113 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'SS 4', duration: 600, target: 113 },
+      { name: 'Enfriamiento', duration: 600, target: 70 }
+    ]
+  },
+  s3_mie: {
+    name: 'S3 Miércoles – Tempo 2×15',
+    steps: [
+      { name: 'Calentamiento', duration: 600, target: 80 },
+      { name: 'Tempo 1', duration: 900, target: 105 },
+      { name: 'Recuperación', duration: 300, target: 75 },
+      { name: 'Tempo 2', duration: 900, target: 105 },
+      { name: 'Enfriamiento', duration: 600, target: 70 }
+    ]
+  },
+  s3_vie: {
+    name: 'S3 Viernes – Intervalos 6×3',
+    steps: [
+      { name: 'Calentamiento', duration: 600, target: 80 },
+      { name: 'Int 1', duration: 180, target: 128 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'Int 2', duration: 180, target: 128 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'Int 3', duration: 180, target: 128 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'Int 4', duration: 180, target: 128 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'Int 5', duration: 180, target: 128 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'Int 6', duration: 180, target: 128 },
+      { name: 'Enfriamiento', duration: 600, target: 70 }
+    ]
+  },
+  s4_mar: {
+    name: 'S4 Martes – Sweet Spot 5×8',
+    steps: [
+      { name: 'Calentamiento', duration: 600, target: 80 },
+      { name: 'SS 1', duration: 480, target: 114 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'SS 2', duration: 480, target: 114 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'SS 3', duration: 480, target: 114 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'SS 4', duration: 480, target: 114 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'SS 5', duration: 480, target: 114 },
+      { name: 'Enfriamiento', duration: 600, target: 70 }
+    ]
+  },
+  s4_mie: {
+    name: 'S4 Miércoles – Tempo 3×12',
+    steps: [
+      { name: 'Calentamiento', duration: 600, target: 80 },
+      { name: 'Tempo 1', duration: 720, target: 107 },
+      { name: 'Recuperación', duration: 240, target: 75 },
+      { name: 'Tempo 2', duration: 720, target: 107 },
+      { name: 'Recuperación', duration: 240, target: 75 },
+      { name: 'Tempo 3', duration: 720, target: 107 },
+      { name: 'Enfriamiento', duration: 600, target: 70 }
+    ]
+  },
+  s4_vie: {
+    name: 'S4 Viernes – Intervalos 5×4',
+    steps: [
+      { name: 'Calentamiento', duration: 600, target: 80 },
+      { name: 'Int 1', duration: 240, target: 129 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'Int 2', duration: 240, target: 129 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'Int 3', duration: 240, target: 129 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'Int 4', duration: 240, target: 129 },
+      { name: 'Recuperación', duration: 180, target: 75 },
+      { name: 'Int 5', duration: 240, target: 129 },
+      { name: 'Enfriamiento', duration: 600, target: 70 }
+    ]
+  }
+};
+
+let currentSession = null;
+let workout = [];
+let currentIndex = -1;
+let remaining = 0;
+let timerInterval = null;
+let power = 0;
+
+const sessionSelect = document.getElementById('sessionSelect');
+const connectBtn = document.getElementById('connectBtn');
+const startBtn = document.getElementById('startBtn');
+const statusEl = document.getElementById('status');
+const powerEl = document.getElementById('power');
+const cadenceEl = document.getElementById('cadence');
+const targetEl = document.getElementById('target');
+const avgPowerEl = document.getElementById('avgPower');
+let powerSum = 0;
+let powerCount = 0;
+let audioCtx;
+const intervalsEl = document.getElementById('intervals');
+const workoutTitle = document.getElementById('workoutTitle');
+
+sessionSelect.onchange = () => {
+  const key = sessionSelect.value;
+  currentSession = sessions[key];
+  workout = currentSession.steps;
+  workoutTitle.textContent = currentSession.name;
+  renderWorkout();
+  if (timerInterval) {
+    clearInterval(timerInterval);
+    timerInterval = null;
+    startBtn.disabled = false;
+  }
+  currentIndex = -1;
+  targetEl.textContent = '--';
+  timerEl.textContent = '--:--';
+};
+
+function renderWorkout() {
+  intervalsEl.innerHTML = '';
+  if (!workout.length) return;
+  workout.forEach((step, i) => {
+    const div = document.createElement('div');
+    div.className = 'interval';
+    div.id = 'step-' + i;
+    const mins = Math.floor(step.duration / 60);
+    div.textContent = `${step.name} — ${mins} min @ ${step.target} W`;
+    intervalsEl.appendChild(div);
+  });
+}
+
+// Inicializar con la primera
+sessionSelect.onchange();
+
+connectBtn.onclick = async () => {
+  try {
+    statusEl.textContent = 'Buscando dispositivos...';
+    const device = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [CPS_UUID] }],
+      optionalServices: [CPS_UUID]
+    });
+    statusEl.textContent = 'Conectando...';
+    const server = await device.gatt.connect();
+    const service = await server.getPrimaryService(CPS_UUID);
+    const characteristic = await service.getCharacteristic(CPM_UUID);
+    await characteristic.startNotifications();
+    characteristic.addEventListener('characteristicvaluechanged', (event) => {
+      const value = event.target.value;
+      power = value.getInt16(2, true);
+      powerEl.textContent = power;
+      if (timerInterval && power > 0) {
+        powerSum += power;
+        powerCount++;
+        avgPowerEl.textContent = Math.round(powerSum / powerCount);
+      }
+    });
+    statusEl.textContent = 'Conectado: ' + (device.name || 'Power Meter');
+    connectBtn.disabled = true;
+    startBtn.disabled = false;
+  } catch (err) {
+    statusEl.textContent = 'Error: ' + err.message;
+  }
+};
+
+startBtn.onclick = () => {
+  if (!workout.length || timerInterval) return;
+  powerSum = 0;
+  powerCount = 0;
+  avgPowerEl.textContent = '--';
+  currentIndex = 0;
+  remaining = workout[0].duration;
+  updateStep();
+  timerInterval = setInterval(tick, 1000);
+  startBtn.disabled = true;
+};
+
+function tick() {
+  remaining--;
+  if (remaining <= 0) {
+    currentIndex++;
+    if (currentIndex >= workout.length) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+      targetEl.textContent = 'FIN';
+      timerEl.textContent = '00:00';
+      statusEl.textContent = 'Entrenamiento terminado';
+      startBtn.disabled = false;
+      return;
+    }
+    remaining = workout[currentIndex].duration;
+    updateStep();
+  }
+  const m = Math.floor(remaining / 60);
+  const s = remaining % 60;
+  timerEl.textContent = `${m}:${s.toString().padStart(2,'0')}`;
+}
+
+function playBeep() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.frequency.value = 880;
+    gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.3);
+  } catch (e) {}
+}
+
+function updateStep() {
+  playBeep();
+  const step = workout[currentIndex];
+  targetEl.textContent = step.target;
+  document.querySelectorAll('.interval').forEach((el, i) => {
+    el.classList.remove('active', 'past');
+    if (i < currentIndex) el.classList.add('past');
+    if (i === currentIndex) el.classList.add('active');
+  });
+}
+</script>
+</body>
+</html>
