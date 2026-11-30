@@ -41,7 +41,9 @@
   <option value="s4_vie">Semana 4 – Viernes (Intervalos 5×4)</option>
 </select>
 <br>
-<button id="connectBtn">Buscar dispositivos Bluetooth</button>
+<button id="connectBtn">Buscar Power Meter</button>
+<button id="connectCadenceBtn">Conectar Cadencia</button>
+<button id="connectHRBtn">Conectar Frecuencia Cardíaca</button>
 <button id="startBtn" disabled>Iniciar Entrenamiento</button>
 
 <div class="grid">
@@ -66,11 +68,13 @@
     <div class="label">intervalo</div>
   </div>
   <div class="card">
-    <div class="label">PROMEDIO</div>
-    <div class="big" id="avgPower">--</div>
-    <div class="label">vatios</div>
+    <div class="label">FC</div>
+    <div class="big" id="hr">--</div>
+    <div class="label">bpm</div>
   </div>
 </div>
+
+<canvas id="chart" width="700" height="200" style="background:#1a1a1a; border-radius:12px; margin:15px auto; display:block; max-width:100%;"></canvas>
 
 <div id="workout">
   <strong id="workoutTitle">Selecciona una sesión</strong>
@@ -81,7 +85,9 @@
 
 <script>
 const CPS_UUID = '00001818-0000-1000-8000-00805f9b34fb';
-const CPM_UUID = '00002a63-0000-1000-8000-00805f9b34fb';
+const CSC_UUID = '00001816-0000-1000-8000-00805f9b34fb'; // Cycling Speed and Cadence
+const HR_UUID = '0000180d-0000-1000-8000-00805f9b34fb';
+const HR_MEASUREMENT_UUID = '00002a37-0000-1000-8000-00805f9b34fb';
 
 const sessions = {
   s1_mar: { name: 'S1 Martes – Tempo 3×10', steps: [
@@ -194,13 +200,23 @@ let workout = [];
 let currentIndex = -1;
 let remaining = 0;
 let timerInterval = null;
-let power = 0;
+let lastCrankEventTime = 0;
+let lastCrankRevs = 0;
+let cadence = 0;
 let powerSum = 0;
 let powerCount = 0;
 let audioCtx;
 
 const sessionSelect = document.getElementById('sessionSelect');
 const connectBtn = document.getElementById('connectBtn');
+const connectHRBtn = document.getElementById('connectHRBtn');
+const hrEl = document.getElementById('hr');
+const canvas = document.getElementById('chart');
+const ctx = canvas.getContext('2d');
+
+let powerHistory = [];
+let targetHistory = [];
+const MAX_POINTS = 300;
 const startBtn = document.getElementById('startBtn');
 const statusEl = document.getElementById('status');
 const powerEl = document.getElementById('power');
@@ -213,6 +229,52 @@ const workoutTitle = document.getElementById('workoutTitle');
 const logEl = document.getElementById('log');
 
 function log(msg) {
+  const t = new Date().toLocaleTimeString();
+  logEl.innerHTML += `[${t}] ${msg}<br>`;
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function drawChart() {
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = '#333';
+  ctx.beginPath();
+  for (let y = 0; y <= h; y += 40) {
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+  }
+  ctx.stroke();
+
+  if (powerHistory.length < 2) return;
+
+  const maxP = Math.max(150, ...powerHistory, ...targetHistory);
+  const stepX = w / (MAX_POINTS - 1);
+
+  // Target line
+  ctx.strokeStyle = '#fa0';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  targetHistory.forEach((t, i) => {
+    const x = i * stepX;
+    const y = h - (t / maxP) * (h - 20);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // Power line
+  ctx.strokeStyle = '#0f0';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  powerHistory.forEach((p, i) => {
+    const x = i * stepX;
+    const y = h - (p / maxP) * (h - 20);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+}
   const t = new Date().toLocaleTimeString();
   logEl.innerHTML += `[${t}] ${msg}<br>`;
   logEl.scrollTop = logEl.scrollHeight;
@@ -252,7 +314,143 @@ function renderWorkout() {
 
 sessionSelect.onchange();
 
+connectHRBtn.onclick = async () => {
+  try {
+    statusEl.textContent = 'Buscando sensor de FC...';
+    log('Buscando sensor de frecuencia cardíaca...');
+    const device = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: [HR_UUID]
+    });
+    log('Sensor FC seleccionado: ' + (device.name || 'Sin nombre'));
+    const server = await device.gatt.connect();
+    const service = await server.getPrimaryService(HR_UUID);
+    const characteristic = await service.getCharacteristic(HR_MEASUREMENT_UUID);
+    await characteristic.startNotifications();
+    characteristic.addEventListener('characteristicvaluechanged', (event) => {
+      const value = event.target.value;
+      const flags = value.getUint8(0);
+      let hr = 0;
+      if (flags & 0x01) {
+        hr = value.getUint16(1, true);
+      } else {
+        hr = value.getUint8(1);
+      }
+      if (hr > 30 && hr < 220) hrEl.textContent = hr;
+    });
+    statusEl.textContent = 'FC conectada: ' + (device.name || 'sensor');
+    log('Sensor de FC conectado');
+    connectHRBtn.disabled = true;
+  } catch (err) {
+    statusEl.textContent = 'Error FC: ' + err.message;
+    log('Error FC: ' + err.message);
+  }
+};
+
 connectBtn.onclick = async () => {
+  try {
+    statusEl.textContent = 'Buscando dispositivos... (acepta el permiso)';
+    log('Iniciando búsqueda Bluetooth...');
+    const device = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: [CPS_UUID, 'battery_service', 'device_information']
+    });
+    log('Dispositivo seleccionado: ' + (device.name || 'Sin nombre') + ' (' + device.id + ')');
+    statusEl.textContent = 'Conectando a ' + (device.name || 'dispositivo') + '...';
+    const server = await device.gatt.connect();
+    log('GATT conectado');
+
+    let characteristic = null;
+    try {
+      const service = await server.getPrimaryService(CPS_UUID);
+      characteristic = await service.getCharacteristic(CPM_UUID);
+      log('Servicio de potencia encontrado');
+    } catch (e) {
+      log('No se encontró el servicio estándar de potencia.');
+      statusEl.textContent = 'No se detectó medidor de potencia';
+      return;
+    }
+
+    await characteristic.startNotifications();
+    characteristic.addEventListener('characteristicvaluechanged', (event) => {
+      const value = event.target.value;
+      power = value.getInt16(2, true);
+      powerEl.textContent = power;
+
+      // Record for chart
+      if (timerInterval) {
+        powerHistory.push(power);
+        const currentTarget = (currentIndex >= 0 && workout[currentIndex]) ? workout[currentIndex].target : 0;
+        targetHistory.push(currentTarget);
+        if (powerHistory.length > MAX_POINTS) {
+          powerHistory.shift();
+          targetHistory.shift();
+        }
+        drawChart();
+      }
+
+      if (timerInterval && power > 0) {
+        powerSum += power;
+        powerCount++;
+        avgPowerEl.textContent = Math.round(powerSum / powerCount);
+      }
+    });
+    statusEl.textContent = 'Conectado: ' + (device.name || 'Power Meter');
+    log('Notificaciones de potencia activadas');
+    connectBtn.disabled = true;
+    startBtn.disabled = false;
+  } catch (err) {
+    statusEl.textContent = 'Error: ' + err.message;
+    log('Error: ' + err.message);
+  }
+};
+  try {
+    statusEl.textContent = 'Buscando sensor de cadencia...';
+    log('Buscando sensor de cadencia...');
+    const device = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: [CSC_UUID]
+    });
+    log('Sensor seleccionado: ' + (device.name || 'Sin nombre'));
+    const server = await device.gatt.connect();
+    const service = await server.getPrimaryService(CSC_UUID);
+    const characteristic = await service.getCharacteristic(CSC_MEASUREMENT_UUID);
+    await characteristic.startNotifications();
+
+    let lastCrankEventTime = 0;
+    let lastCrankRevs = 0;
+
+    characteristic.addEventListener('characteristicvaluechanged', (event) => {
+      const value = event.target.value;
+      const flags = value.getUint8(0);
+      // Bit 1 = Crank Revolution Data Present
+      if (flags & 0x02) {
+        const crankRevs = value.getUint16(1, true);
+        const crankEventTime = value.getUint16(3, true); // 1/1024 s
+
+        if (lastCrankEventTime > 0 && crankEventTime !== lastCrankEventTime) {
+          let timeDiff = crankEventTime - lastCrankEventTime;
+          if (timeDiff < 0) timeDiff += 65536;
+          const revsDiff = crankRevs - lastCrankRevs;
+          if (revsDiff > 0 && timeDiff > 0) {
+            const rpm = Math.round((revsDiff * 1024 * 60) / timeDiff);
+            if (rpm > 0 && rpm < 220) {
+              cadenceEl.textContent = rpm;
+            }
+          }
+        }
+        lastCrankRevs = crankRevs;
+        lastCrankEventTime = crankEventTime;
+      }
+    });
+    statusEl.textContent = 'Cadencia conectada: ' + (device.name || 'sensor');
+    log('Sensor de cadencia conectado');
+    connectCadenceBtn.disabled = true;
+  } catch (err) {
+    statusEl.textContent = 'Error cadencia: ' + err.message;
+    log('Error cadencia: ' + err.message);
+  }
+};
   try {
     statusEl.textContent = 'Buscando dispositivos... (acepta el permiso)';
     log('Iniciando búsqueda Bluetooth...');
@@ -285,8 +483,41 @@ connectBtn.onclick = async () => {
     await characteristic.startNotifications();
     characteristic.addEventListener('characteristicvaluechanged', (event) => {
       const value = event.target.value;
+      const flags = value.getUint16(0, true);
       power = value.getInt16(2, true);
       powerEl.textContent = power;
+
+      // Cadence from crank revolution data (if present)
+      // Flag bit 5 (0x0020) = Crank Revolution Data Present
+      if (flags & 0x0020) {
+        let offset = 4;
+        // Skip pedal power balance if present (bit 0)
+        if (flags & 0x0001) offset += 1;
+        // Skip accumulated torque if present (bit 2)
+        if (flags & 0x0004) offset += 2;
+        // Skip wheel revolution data if present (bit 4)
+        if (flags & 0x0010) offset += 6;
+
+        if (value.byteLength >= offset + 4) {
+          const crankRevs = value.getUint16(offset, true);
+          const crankEventTime = value.getUint16(offset + 2, true); // in 1/1024 s
+
+          if (lastCrankEventTime > 0 && crankEventTime !== lastCrankEventTime) {
+            let timeDiff = crankEventTime - lastCrankEventTime;
+            if (timeDiff < 0) timeDiff += 65536; // rollover
+            const revsDiff = crankRevs - lastCrankRevs;
+            if (revsDiff > 0 && timeDiff > 0) {
+              cadence = Math.round((revsDiff * 1024 * 60) / timeDiff);
+              if (cadence > 0 && cadence < 200) {
+                cadenceEl.textContent = cadence;
+              }
+            }
+          }
+          lastCrankRevs = crankRevs;
+          lastCrankEventTime = crankEventTime;
+        }
+      }
+
       if (timerInterval && power > 0) {
         powerSum += power;
         powerCount++;
