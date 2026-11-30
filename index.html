@@ -13,7 +13,7 @@
   select { background: #222; }
   .power-display { display: flex; justify-content: center; align-items: center; gap: 30px; margin: 10px 0 16px; flex-wrap: wrap; }
   .power-box { background: #1a1a1a; border-radius: 16px; padding: 16px 28px; min-width: 160px; }
-  .power-box .value { font-size: 5.5rem; font-weight: 700; line-height: 1; }
+  .power-box .value { font-size: 6.5rem; font-weight: 700; line-height: 1; }
   .power-box .label { font-size: 0.9rem; color: #aaa; margin-top: 4px; }
   .power-box.target .value { color: #f39c12; }
   .power-box.actual .value { color: #2ecc71; }
@@ -28,7 +28,7 @@
   .active { background: #27ae60; color: white; font-weight: bold; }
   .past { opacity: 0.4; }
   #log { background: #111; color: #6c6; font-family: monospace; font-size: 0.75rem; text-align: left; padding: 8px; border-radius: 8px; max-width: 700px; margin: 12px auto; height: 90px; overflow-y: auto; }
-  canvas { background: #1a1a1a; border-radius: 12px; margin: 12px auto; display: block; max-width: 100%; }
+  canvas { background: #1a1a1a; border-radius: 12px; margin: 12px auto; display: block; width: 92%; max-width: 1200px; height: 260px; }
 </style>
 </head>
 <body>
@@ -82,7 +82,13 @@
   <div class="card"><div class="label">DISTANCIA EST.</div><div class="big" id="distance">0.0</div><div class="label">km</div></div>
 </div>
 
-<canvas id="chart" width="700" height="200"></canvas>
+<canvas id="chart" width="1100" height="280"></canvas>
+
+<div id="timeline" style="background:#1a1a1a; border-radius:12px; padding:12px; margin:12px auto; max-width:1100px;">
+  <div style="font-size:0.9rem; color:#aaa; margin-bottom:6px;">Línea de tiempo del entrenamiento</div>
+  <div id="timelineBar" style="display:flex; height:36px; border-radius:6px; overflow:hidden; background:#222;"></div>
+  <div id="timelineLabels" style="display:flex; font-size:0.75rem; color:#888; margin-top:4px;"></div>
+</div>
 
 <div id="workout">
   <strong id="workoutTitle">Selecciona sesión</strong>
@@ -273,7 +279,29 @@ function drawChart() {
   ctx.stroke();
 }
 
-function renderWorkout() {
+function renderTimeline() {
+  const bar = document.getElementById('timelineBar');
+  const labels = document.getElementById('timelineLabels');
+  if (!bar || !workout.length) return;
+  const total = workout.reduce((s, x) => s + x.d, 0);
+  bar.innerHTML = '';
+  labels.innerHTML = '';
+  workout.forEach((step, i) => {
+    const pct = (step.d / total) * 100;
+    const div = document.createElement('div');
+    div.style.width = pct + '%';
+    div.style.background = i % 2 === 0 ? '#27ae60' : '#2980b9';
+    div.style.height = '100%';
+    div.title = step.n + ' (' + Math.round(step.d/60) + ' min)';
+    bar.appendChild(div);
+
+    const lab = document.createElement('div');
+    lab.style.width = pct + '%';
+    lab.style.textAlign = 'center';
+    lab.textContent = Math.round(step.d/60) + 'm';
+    labels.appendChild(lab);
+  });
+}
   intervalsEl.innerHTML = '';
   workout.forEach((s, i) => {
     const d = document.createElement('div');
@@ -288,6 +316,7 @@ sessionSelect.onchange = () => {
   workout = s.steps;
   workoutTitle.textContent = s.name;
   renderWorkout();
+  renderTimeline();
   if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
   paused = false;
   startBtn.disabled = false;
