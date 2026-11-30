@@ -2,72 +2,56 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<title>Entreno Rodillo</title>
+<title>Entreno Rodillo TV</title>
 <style>
-  body { font-family: system-ui, sans-serif; background: #0d0d0d; color: #eee; margin: 0; padding: 16px; text-align: center; }
-  h1 { font-size: 1.4rem; margin: 8px 0 4px; }
-  #status { margin: 6px 0 12px; color: #888; min-height: 1.2em; }
-  button, select { background: #0066cc; color: white; border: none; padding: 10px 18px; font-size: 1rem; border-radius: 8px; cursor: pointer; margin: 5px; }
-  button:disabled { background: #333; cursor: not-allowed; }
+  body { font-family: system-ui, sans-serif; background: #0d0d0d; color: #eee; margin: 0; padding: 12px; text-align: center; }
+  h1 { font-size: 1.5rem; margin: 6px 0; }
+  #status { color: #888; margin-bottom: 8px; min-height: 1.2em; }
+  button, select { background: #0066cc; color: #fff; border: none; padding: 10px 16px; font-size: 1rem; border-radius: 8px; margin: 4px; cursor: pointer; }
+  button:disabled { background: #333; }
   button.pause { background: #e67e22; }
-  select { background: #222; }
-  .power-display { display: flex; justify-content: center; align-items: center; gap: 30px; margin: 10px 0 16px; flex-wrap: wrap; }
-  .power-box { background: #1a1a1a; border-radius: 16px; padding: 16px 28px; min-width: 160px; }
-  .power-box .value { font-size: 6.5rem; font-weight: 700; line-height: 1; }
-  .power-box .label { font-size: 0.9rem; color: #aaa; margin-top: 4px; }
-  .power-box.target .value { color: #f39c12; }
+  select { background: #222; font-size: 1rem; }
+  .power-display { display: flex; justify-content: center; gap: 40px; margin: 8px 0; flex-wrap: wrap; }
+  .power-box { background: #1a1a1a; border-radius: 16px; padding: 12px 30px; }
+  .power-box .value { font-size: 6.5rem; font-weight: 700; line-height: 0.95; }
+  .power-box .label { font-size: 0.95rem; color: #aaa; }
   .power-box.actual .value { color: #2ecc71; }
   .power-box.actual.over .value { color: #e74c3c; }
   .power-box.actual.under .value { color: #3498db; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; max-width: 800px; margin: 12px auto; }
-  .card { background: #1a1a1a; padding: 12px; border-radius: 12px; }
-  .card .big { font-size: 2.4rem; font-weight: bold; }
-  .card .label { font-size: 0.8rem; color: #888; }
-  #workout { background: #1a1a1a; padding: 12px; border-radius: 12px; margin: 16px auto; max-width: 700px; text-align: left; }
-  .interval { margin: 4px 0; padding: 6px 8px; border-radius: 6px; }
-  .active { background: #27ae60; color: white; font-weight: bold; }
+  .power-box.target .value { color: #f39c12; }
+  .metrics { display: flex; justify-content: center; gap: 20px; margin: 10px 0; flex-wrap: wrap; }
+  .metric { background: #1a1a1a; border-radius: 12px; padding: 10px 18px; min-width: 110px; }
+  .metric .big { font-size: 2.2rem; font-weight: bold; }
+  .metric .label { font-size: 0.8rem; color: #888; }
+  #timelineWrap { background: #1a1a1a; border-radius: 12px; padding: 10px; margin: 10px auto; max-width: 1100px; }
+  #timelineBar { display: flex; height: 42px; border-radius: 6px; overflow: hidden; background: #222; }
+  #timelineLabels { display: flex; font-size: 0.75rem; color: #aaa; margin-top: 4px; }
+  canvas { background: #1a1a1a; border-radius: 12px; margin: 10px auto; display: block; width: 92%; max-width: 1100px; height: 220px; }
+  #workout { background: #1a1a1a; border-radius: 12px; padding: 10px; margin: 10px auto; max-width: 700px; text-align: left; font-size: 0.95rem; }
+  .interval { padding: 4px 6px; border-radius: 4px; margin: 2px 0; }
+  .active { background: #27ae60; color: #fff; font-weight: bold; }
   .past { opacity: 0.4; }
-  #log { background: #111; color: #6c6; font-family: monospace; font-size: 0.75rem; text-align: left; padding: 8px; border-radius: 8px; max-width: 700px; margin: 12px auto; height: 90px; overflow-y: auto; }
-  canvas { background: #1a1a1a; border-radius: 12px; margin: 12px auto; display: block; width: 92%; max-width: 1200px; height: 260px; }
+  #log { background: #111; color: #6c6; font-family: monospace; font-size: 0.75rem; text-align: left; padding: 6px; border-radius: 8px; max-width: 700px; margin: 8px auto; height: 70px; overflow-y: auto; }
+  #dashboard { display: none; background: #1a1a1a; border-radius: 12px; padding: 12px; margin: 10px auto; max-width: 800px; text-align: left; }
 </style>
 </head>
 <body>
 
 <h1>Entreno Rodillo</h1>
-<div id="status">Desconectado</div>
+<div id="status">Listo</div>
 
-<select id="sessionSelect">
-  <option value="s1_mar">S1 Martes – Tempo 3×10</option>
-  <option value="s1_mie">S1 Miércoles – Sweet Spot 4×8</option>
-  <option value="s1_vie">S1 Viernes – Intervalos 6×3</option>
-  <option value="s2_mar">S2 Martes – Sweet Spot 4×8</option>
-  <option value="s2_mie">S2 Miércoles – Tempo 3×12</option>
-  <option value="s2_vie">S2 Viernes – Intervalos 5×4</option>
-  <option value="s3_mar">S3 Martes – Sweet Spot 4×10</option>
-  <option value="s3_mie">S3 Miércoles – Tempo 2×15</option>
-  <option value="s3_vie">S3 Viernes – Intervalos 6×3</option>
-  <option value="s4_mar">S4 Martes – Sweet Spot 5×8</option>
-  <option value="s4_mie">S4 Miércoles – Tempo 3×12</option>
-  <option value="s4_vie">S4 Viernes – Intervalos 5×4</option>
-</select>
+<select id="sessionSelect"></select>
 <br>
-<button id="connectPowerBtn">Conectar Power Meter</button>
+<button id="connectPowerBtn">Conectar Potencia</button>
 <button id="connectHRBtn">Conectar FC</button>
-<br>
 <button id="startBtn" disabled>Iniciar</button>
 <button id="pauseBtn" class="pause" disabled>Pausa</button>
-<button id="dashboardBtn">Ver Historial</button>
-
-<div id="dashboard" style="display:none; background:#1a1a1a; border-radius:12px; padding:16px; margin:16px auto; max-width:800px; text-align:left;">
-  <h2 style="margin-top:0;">Historial de entrenamientos</h2>
-  <div id="historyList"></div>
-  <button onclick="document.getElementById('dashboard').style.display='none'">Cerrar</button>
-</div>
+<button id="dashboardBtn">Historial</button>
 
 <div class="power-display">
   <div class="power-box actual" id="actualBox">
     <div class="value" id="power">--</div>
-    <div class="label">POTENCIA ACTUAL</div>
+    <div class="label">POTENCIA</div>
   </div>
   <div class="power-box target">
     <div class="value" id="target">--</div>
@@ -75,25 +59,33 @@
   </div>
 </div>
 
-<div class="grid">
-  <div class="card"><div class="label">FC</div><div class="big" id="hr">--</div><div class="label">bpm</div></div>
-  <div class="card"><div class="label">RESTANTE</div><div class="big" id="timer">--:--</div><div class="label">intervalo</div></div>
-  <div class="card"><div class="label">PROMEDIO</div><div class="big" id="avgPower">--</div><div class="label">W</div></div>
-  <div class="card"><div class="label">DISTANCIA EST.</div><div class="big" id="distance">0.0</div><div class="label">km</div></div>
+<div class="metrics">
+  <div class="metric"><div class="label">FC</div><div class="big" id="hr">--</div></div>
+  <div class="metric"><div class="label">INTERVALO</div><div class="big" id="timer">--:--</div></div>
+  <div class="metric"><div class="label">TOTAL</div><div class="big" id="totalTime">00:00</div></div>
+  <div class="metric"><div class="label">MEDIA</div><div class="big" id="avgPower">--</div></div>
+  <div class="metric"><div class="label">DIST. EST.</div><div class="big" id="distance">0.00</div></div>
 </div>
 
-<canvas id="chart" width="1100" height="280"></canvas>
-
-<div id="timeline" style="background:#1a1a1a; border-radius:12px; padding:12px; margin:12px auto; max-width:1100px;">
-  <div style="font-size:0.9rem; color:#aaa; margin-bottom:6px;">Línea de tiempo del entrenamiento</div>
-  <div id="timelineBar" style="display:flex; height:36px; border-radius:6px; overflow:hidden; background:#222;"></div>
-  <div id="timelineLabels" style="display:flex; font-size:0.75rem; color:#888; margin-top:4px;"></div>
+<div id="timelineWrap">
+  <div style="font-size:0.85rem; color:#aaa; margin-bottom:4px;">Entrenamiento completo</div>
+  <div id="timelineBar"></div>
+  <div id="timelineLabels"></div>
 </div>
+
+<canvas id="chart" width="1100" height="220"></canvas>
 
 <div id="workout">
-  <strong id="workoutTitle">Selecciona sesión</strong>
+  <strong id="workoutTitle"></strong>
   <div id="intervals"></div>
 </div>
+
+<div id="dashboard">
+  <h3 style="margin:0 0 8px;">Historial</h3>
+  <div id="historyList"></div>
+  <button onclick="document.getElementById('dashboard').style.display='none'">Cerrar</button>
+</div>
+
 <div id="log"></div>
 
 <script>
@@ -104,145 +96,56 @@ const HRM = '00002a37-0000-1000-8000-00805f9b34fb';
 
 const sessions = {
   test: { name: 'Prueba 2 min', steps: [
-    {n:'Calentamiento',d:30,t:70},
-    {n:'Esfuerzo',d:60,t:100},
-    {n:'Enfriamiento',d:30,t:60}
+    {n:'Calentamiento', d:40, t:70},
+    {n:'Esfuerzo', d:60, t:105},
+    {n:'Enfriamiento', d:20, t:60}
   ]},
   s1_mar: { name: 'S1 Martes – Tempo 3×10', steps: [
     {n:'Calentamiento',d:600,t:80},{n:'Tempo 1',d:600,t:105},{n:'Recup',d:300,t:75},
     {n:'Tempo 2',d:600,t:105},{n:'Recup',d:300,t:75},{n:'Tempo 3',d:600,t:105},{n:'Enfriamiento',d:600,t:70}
   ]},
   s1_mie: { name: 'S1 Miércoles – SS 4×8', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'SS1',d:480,t:112},{n:'Recup',d:240,t:75},{n:'SS2',d:480,t:112},{n:'Recup',d:240,t:75},
-    {n:'SS3',d:480,t:112},{n:'Recup',d:240,t:75},{n:'SS4',d:480,t:112},{n:'Enfriamiento',d:600,t:70}
+    {n:'Calentamiento',d:600,t:80},{n:'SS1',d:480,t:112},{n:'R',d:240,t:75},
+    {n:'SS2',d:480,t:112},{n:'R',d:240,t:75},{n:'SS3',d:480,t:112},{n:'R',d:240,t:75},
+    {n:'SS4',d:480,t:112},{n:'Enfriamiento',d:600,t:70}
   ]},
   s1_vie: { name: 'S1 Viernes – 6×3', steps: [
     {n:'Calentamiento',d:600,t:80},
     {n:'I1',d:180,t:124},{n:'R',d:180,t:75},{n:'I2',d:180,t:124},{n:'R',d:180,t:75},
     {n:'I3',d:180,t:124},{n:'R',d:180,t:75},{n:'I4',d:180,t:124},{n:'R',d:180,t:75},
     {n:'I5',d:180,t:124},{n:'R',d:180,t:75},{n:'I6',d:180,t:124},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s2_mar: { name: 'S2 Martes – SS 4×8', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'SS1',d:480,t:113},{n:'R',d:180,t:75},{n:'SS2',d:480,t:113},{n:'R',d:180,t:75},
-    {n:'SS3',d:480,t:113},{n:'R',d:180,t:75},{n:'SS4',d:480,t:113},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s2_mie: { name: 'S2 Miércoles – Tempo 3×12', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'T1',d:720,t:105},{n:'R',d:240,t:75},{n:'T2',d:720,t:105},{n:'R',d:240,t:75},
-    {n:'T3',d:720,t:105},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s2_vie: { name: 'S2 Viernes – 5×4', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'I1',d:240,t:126},{n:'R',d:180,t:75},{n:'I2',d:240,t:126},{n:'R',d:180,t:75},
-    {n:'I3',d:240,t:126},{n:'R',d:180,t:75},{n:'I4',d:240,t:126},{n:'R',d:180,t:75},
-    {n:'I5',d:240,t:126},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s3_mar: { name: 'S3 Martes – SS 4×10', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'SS1',d:600,t:113},{n:'R',d:180,t:75},{n:'SS2',d:600,t:113},{n:'R',d:180,t:75},
-    {n:'SS3',d:600,t:113},{n:'R',d:180,t:75},{n:'SS4',d:600,t:113},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s3_mie: { name: 'S3 Miércoles – Tempo 2×15', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'T1',d:900,t:105},{n:'R',d:300,t:75},{n:'T2',d:900,t:105},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s3_vie: { name: 'S3 Viernes – 6×3', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'I1',d:180,t:128},{n:'R',d:180,t:75},{n:'I2',d:180,t:128},{n:'R',d:180,t:75},
-    {n:'I3',d:180,t:128},{n:'R',d:180,t:75},{n:'I4',d:180,t:128},{n:'R',d:180,t:75},
-    {n:'I5',d:180,t:128},{n:'R',d:180,t:75},{n:'I6',d:180,t:128},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s4_mar: { name: 'S4 Martes – SS 5×8', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'SS1',d:480,t:114},{n:'R',d:180,t:75},{n:'SS2',d:480,t:114},{n:'R',d:180,t:75},
-    {n:'SS3',d:480,t:114},{n:'R',d:180,t:75},{n:'SS4',d:480,t:114},{n:'R',d:180,t:75},
-    {n:'SS5',d:480,t:114},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s4_mie: { name: 'S4 Miércoles – Tempo 3×12', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'T1',d:720,t:107},{n:'R',d:240,t:75},{n:'T2',d:720,t:107},{n:'R',d:240,t:75},
-    {n:'T3',d:720,t:107},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s4_vie: { name: 'S4 Viernes – 5×4', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'I1',d:240,t:129},{n:'R',d:180,t:75},{n:'I2',d:240,t:129},{n:'R',d:180,t:75},
-    {n:'I3',d:240,t:129},{n:'R',d:180,t:75},{n:'I4',d:240,t:129},{n:'R',d:180,t:75},
-    {n:'I5',d:240,t:129},{n:'Enfriamiento',d:600,t:70}
   ]}
 };
 
-let workout = [], currentIndex = -1, remaining = 0, timerInterval = null, paused = false;
-let timeInZone = 0;
-let totalActiveTime = 0;
+let workout = [], currentIndex = -1, remaining = 0, elapsed = 0;
+let timerInterval = null, paused = false, sessionStart = 0;
+let power = 0, powerSum = 0, powerCount = 0, distanceKm = 0;
+let timeInZone = 0, totalActive = 0;
 let powerHistory = [], targetHistory = [];
-const MAX_POINTS = 300;
-let audioCtx;
-let sessionStartTime = 0;
+const MAX_POINTS = 360;
+let audioCtx, lastPowerTime = 0;
 
 const $ = id => document.getElementById(id);
-const statusEl = $('status'), powerEl = $('power'), hrEl = $('hr');
-const targetEl = $('target'), timerEl = $('timer'), avgPowerEl = $('avgPower'), distanceEl = $('distance');
-const actualBox = $('actualBox');
-const intervalsEl = $('intervals'), workoutTitle = $('workoutTitle'), logEl = $('log');
-const canvas = $('chart'), ctx = canvas.getContext('2d');
+const statusEl = $('status'), powerEl = $('power'), targetEl = $('target'), hrEl = $('hr');
+const timerEl = $('timer'), totalTimeEl = $('totalTime'), avgPowerEl = $('avgPower'), distanceEl = $('distance');
+const actualBox = $('actualBox'), workoutTitle = $('workoutTitle'), intervalsEl = $('intervals');
+const logEl = $('log'), canvas = $('chart'), ctx = canvas.getContext('2d');
 const sessionSelect = $('sessionSelect');
-const connectPowerBtn = $('connectPowerBtn');
-const connectHRBtn = $('connectHRBtn');
-const startBtn = $('startBtn');
-const dashboardBtn = $('dashboardBtn');
-const dashboardEl = $('dashboard');
-const historyList = $('historyList');
-
-function loadHistory() {
-  try {
-    return JSON.parse(localStorage.getItem('entreno_history') || '[]');
-  } catch { return []; }
-}
-
-function saveSession(session) {
-  const history = loadHistory();
-  history.unshift(session);
-  if (history.length > 50) history.pop();
-  localStorage.setItem('entreno_history', JSON.stringify(history));
-}
-
-function showDashboard() {
-  const history = loadHistory();
-  if (history.length === 0) {
-    historyList.innerHTML = '<p>No hay entrenamientos guardados todavía.</p>';
-  } else {
-    let html = '<table style="width:100%; border-collapse:collapse; font-size:0.9rem;">';
-    html += '<tr style="border-bottom:1px solid #333;"><th>Fecha</th><th>Sesión</th><th>Tiempo</th><th>Pot. media</th><th>Cumplimiento</th><th>Dist. est.</th><th>TSS</th></tr>';
-    history.forEach(s => {
-      html += `<tr style="border-bottom:1px solid #222;">
-        <td>${s.date}</td>
-        <td>${s.name}</td>
-        <td>${s.duration}</td>
-        <td>${s.avgPower} W</td>
-        <td>${s.compliance || '-'}%</td>
-        <td>${s.distance} km</td>
-        <td>${s.tss}</td>
-      </tr>`;
-    });
-    html += '</table>';
-    historyList.innerHTML = html;
-  }
-  dashboardEl.style.display = 'block';
-}
-
-dashboardBtn.onclick = showDashboard;
 
 function log(m) {
-  logEl.innerHTML += `[${new Date().toLocaleTimeString()}] ${m}<br>`;
+  logEl.innerHTML += new Date().toLocaleTimeString() + ' ' + m + '<br>';
   logEl.scrollTop = logEl.scrollHeight;
 }
 
-function updatePowerColor() {
-  const tgt = parseInt(targetEl.textContent) || 0;
+function fmt(sec) {
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return m + ':' + String(s).padStart(2, '0');
+}
+
+function updateColor() {
+  const tgt = +targetEl.textContent || 0;
   actualBox.classList.remove('over', 'under');
-  if (tgt > 0 && power > 0) {
+  if (tgt && power) {
     if (power > tgt * 1.08) actualBox.classList.add('over');
     else if (power < tgt * 0.92) actualBox.classList.add('under');
   }
@@ -251,89 +154,97 @@ function updatePowerColor() {
 function drawChart() {
   const w = canvas.width, h = canvas.height;
   ctx.clearRect(0, 0, w, h);
-  // grid
   ctx.strokeStyle = '#2a2a2a';
   ctx.beginPath();
-  for (let y = 0; y < h; y += 40) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+  for (let y = 0; y < h; y += 44) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
   ctx.stroke();
   if (powerHistory.length < 2) return;
-  const maxP = Math.max(180, ...powerHistory, ...targetHistory);
-  const sx = w / (MAX_POINTS - 1);
-  // target
+  const maxP = Math.max(160, ...powerHistory, ...targetHistory);
+  const sx = w / Math.max(MAX_POINTS - 1, powerHistory.length - 1);
   ctx.lineWidth = 3;
   ctx.strokeStyle = '#f39c12';
   ctx.beginPath();
   targetHistory.forEach((v, i) => {
-    const x = i * sx, y = h - (v / maxP) * (h - 20);
+    const x = i * sx, y = h - (v / maxP) * (h - 16);
     i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
   });
   ctx.stroke();
-  // power
   ctx.strokeStyle = '#2ecc71';
   ctx.lineWidth = 2.5;
   ctx.beginPath();
   powerHistory.forEach((v, i) => {
-    const x = i * sx, y = h - (v / maxP) * (h - 20);
+    const x = i * sx, y = h - (v / maxP) * (h - 16);
     i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
   });
   ctx.stroke();
 }
 
 function renderTimeline() {
-  const bar = document.getElementById('timelineBar');
-  const labels = document.getElementById('timelineLabels');
-  if (!bar || !workout.length) return;
-  const total = workout.reduce((s, x) => s + x.d, 0);
-  bar.innerHTML = '';
-  labels.innerHTML = '';
-  workout.forEach((step, i) => {
-    const pct = (step.d / total) * 100;
-    const div = document.createElement('div');
-    div.style.width = pct + '%';
-    div.style.background = i % 2 === 0 ? '#27ae60' : '#2980b9';
-    div.style.height = '100%';
-    div.title = step.n + ' (' + Math.round(step.d/60) + ' min)';
-    bar.appendChild(div);
-
-    const lab = document.createElement('div');
-    lab.style.width = pct + '%';
-    lab.style.textAlign = 'center';
-    lab.textContent = Math.round(step.d/60) + 'm';
-    labels.appendChild(lab);
+  const bar = $('timelineBar'), labels = $('timelineLabels');
+  bar.innerHTML = ''; labels.innerHTML = '';
+  if (!workout.length) return;
+  const total = workout.reduce((a, s) => a + s.d, 0);
+  workout.forEach((s, i) => {
+    const pct = (s.d / total * 100) + '%';
+    const d = document.createElement('div');
+    d.style.width = pct;
+    d.style.background = (i % 2) ? '#2980b9' : '#27ae60';
+    d.style.height = '100%';
+    d.title = s.n;
+    bar.appendChild(d);
+    const l = document.createElement('div');
+    l.style.width = pct;
+    l.style.textAlign = 'center';
+    l.textContent = Math.round(s.d / 60) + 'm';
+    labels.appendChild(l);
   });
 }
+
+function renderWorkout() {
   intervalsEl.innerHTML = '';
-  workout.forEach((s, i) => {
+  workout.forEach(s => {
     const d = document.createElement('div');
     d.className = 'interval';
-    d.textContent = `${s.n} — ${Math.floor(s.d/60)} min @ ${s.t} W`;
+    d.textContent = s.n + ' — ' + Math.round(s.d / 60) + ' min @ ' + s.t + ' W';
     intervalsEl.appendChild(d);
   });
 }
 
-sessionSelect.onchange = () => {
-  const s = sessions[sessionSelect.value];
+function loadSession() {
+  const key = sessionSelect.value;
+  const s = sessions[key];
   workout = s.steps;
-  workoutTitle.textContent = s.name;
+  workoutTitle.textContent = s.name + ' (total ' + fmt(workout.reduce((a, x) => a + x.d, 0)) + ')';
   renderWorkout();
   renderTimeline();
-  if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
-  paused = false;
-  startBtn.disabled = false;
-  pauseBtn.disabled = true;
-  pauseBtn.textContent = 'Pausa';
+  // preview chart with targets
+  powerHistory = []; targetHistory = [];
+  workout.forEach(step => {
+    const points = Math.max(2, Math.round(step.d / 10));
+    for (let i = 0; i < points; i++) targetHistory.push(step.t);
+  });
+  while (targetHistory.length > MAX_POINTS) targetHistory.shift();
+  drawChart();
   currentIndex = -1;
   targetEl.textContent = '--';
   timerEl.textContent = '--:--';
-  powerSum = powerCount = 0;
-  avgPowerEl.textContent = '--';
-  distanceKm = 0;
-  distanceEl.textContent = '0.0';
-  powerHistory = []; targetHistory = [];
-  drawChart();
-  updatePowerColor();
-};
-sessionSelect.onchange();
+  totalTimeEl.textContent = '00:00';
+  if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+  paused = false;
+  $('startBtn').disabled = false;
+  $('pauseBtn').disabled = true;
+  $('pauseBtn').textContent = 'Pausa';
+}
+
+// Populate select
+Object.keys(sessions).forEach(k => {
+  const o = document.createElement('option');
+  o.value = k;
+  o.textContent = sessions[k].name;
+  sessionSelect.appendChild(o);
+});
+sessionSelect.onchange = loadSession;
+loadSession();
 
 function playBeep() {
   try {
@@ -342,35 +253,22 @@ function playBeep() {
     o.connect(g); g.connect(audioCtx.destination);
     o.frequency.value = 880;
     g.gain.setValueAtTime(0.3, audioCtx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
-    o.start(); o.stop(audioCtx.currentTime + 0.3);
-  } catch(e) {}
+    g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.28);
+    o.start(); o.stop(audioCtx.currentTime + 0.28);
+  } catch (e) {}
 }
 
-// Better indoor distance estimate (flat, no wind)
-// Simplified from physics models similar to bikecalculator.com
-// Assumes ~80 kg rider + bike, typical CdA and Crr for indoor
-function wattsToSpeedKmh(watts) {
-  if (watts < 30) return 0;
-  // Approximate: speed ≈ k * watts^0.5 on flat (simplified)
-  // Tuned roughly for indoor trainer feel
-  const speed = 3.6 * Math.sqrt(watts / 8.5);
-  return Math.min(speed, 45); // cap
+function wattsToSpeed(w) {
+  if (w < 30) return 0;
+  return Math.min(3.6 * Math.sqrt(w / 8.5), 42);
 }
 
-function addDistance(watts, dtSeconds) {
-  const speedKmh = wattsToSpeedKmh(watts);
-  if (speedKmh <= 0) return;
-  distanceKm += (speedKmh * dtSeconds) / 3600;
-  distanceEl.textContent = distanceKm.toFixed(2);
-}
-
-connectPowerBtn.onclick = async () => {
+$('connectPowerBtn').onclick = async () => {
   try {
-    statusEl.textContent = 'Buscando power meter...';
+    statusEl.textContent = 'Buscando potencia...';
     log('Buscando power meter');
     const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [CPS] });
-    log('Seleccionado: ' + (dev.name || dev.id));
+    log('Potencia: ' + (dev.name || dev.id));
     const server = await dev.gatt.connect();
     const service = await server.getPrimaryService(CPS);
     const char = await service.getCharacteristic(CPM);
@@ -380,43 +278,40 @@ connectPowerBtn.onclick = async () => {
       const now = Date.now();
       const dt = (now - lastPowerTime) / 1000;
       lastPowerTime = now;
-      const v = ev.target.value;
-      power = v.getInt16(2, true);
+      power = ev.target.value.getInt16(2, true);
       powerEl.textContent = power;
-      updatePowerColor();
-      if (timerInterval && !paused && dt > 0 && dt < 5) {
-        addDistance(power, dt);
+      updateColor();
+      if (timerInterval && !paused && dt > 0 && dt < 4) {
+        const spd = wattsToSpeed(power);
+        distanceKm += spd * dt / 3600;
+        distanceEl.textContent = distanceKm.toFixed(2);
         powerHistory.push(power);
-        const tgt = (currentIndex >= 0 && workout[currentIndex]) ? workout[currentIndex].t : 0;
+        const tgt = (currentIndex >= 0) ? workout[currentIndex].t : 0;
         targetHistory.push(tgt);
         if (powerHistory.length > MAX_POINTS) { powerHistory.shift(); targetHistory.shift(); }
         drawChart();
         if (power > 0) {
-          powerSum += power;
-          powerCount++;
+          powerSum += power; powerCount++;
           avgPowerEl.textContent = Math.round(powerSum / powerCount);
-          // Compliance: within ±8% of target
-          totalActiveTime += dt;
-          if (tgt > 0 && power >= tgt * 0.92 && power <= tgt * 1.08) {
-            timeInZone += dt;
-          }
+          totalActive += dt;
+          if (tgt && power >= tgt * 0.92 && power <= tgt * 1.08) timeInZone += dt;
         }
       }
     });
-    statusEl.textContent = 'Power conectado: ' + (dev.name || 'OK');
-    log('Power meter conectado');
-    connectPowerBtn.disabled = true;
-    startBtn.disabled = false;
+    statusEl.textContent = 'Potencia conectada';
+    log('Potencia OK');
+    $('connectPowerBtn').disabled = true;
+    $('startBtn').disabled = false;
   } catch (e) {
-    statusEl.textContent = 'Error power: ' + e.message;
-    log('Error power: ' + e.message);
+    statusEl.textContent = 'Error potencia: ' + e.message;
+    log('Error potencia: ' + e.message);
   }
 };
 
-connectHRBtn.onclick = async () => {
+$('connectHRBtn').onclick = async () => {
   try {
     statusEl.textContent = 'Buscando FC...';
-    log('Buscando sensor de FC');
+    log('Buscando FC');
     const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [HRS] });
     log('FC: ' + (dev.name || dev.id));
     const server = await dev.gatt.connect();
@@ -425,92 +320,105 @@ connectHRBtn.onclick = async () => {
     await char.startNotifications();
     char.addEventListener('characteristicvaluechanged', ev => {
       const v = ev.target.value;
-      const flags = v.getUint8(0);
-      const hr = (flags & 1) ? v.getUint16(1, true) : v.getUint8(1);
+      const hr = (v.getUint8(0) & 1) ? v.getUint16(1, true) : v.getUint8(1);
       if (hr > 30 && hr < 220) hrEl.textContent = hr;
     });
     statusEl.textContent = 'FC conectada';
     log('FC OK');
-    connectHRBtn.disabled = true;
+    $('connectHRBtn').disabled = true;
   } catch (e) {
     statusEl.textContent = 'Error FC: ' + e.message;
     log('Error FC: ' + e.message);
   }
 };
 
-startBtn.onclick = () => {
-  if (!workout.length || timerInterval) return;
-  powerSum = powerCount = 0;
-  timeInZone = 0;
-  totalActiveTime = 0;
-  avgPowerEl.textContent = '--';
-  distanceKm = 0; distanceEl.textContent = '0.0';
-  powerHistory = []; targetHistory = [];
-  currentIndex = 0; remaining = workout[0].d;
-  paused = false;
-  sessionStartTime = Date.now();
-  lastPowerTime = Date.now();
-  updateStep();
-  timerInterval = setInterval(tick, 1000);
-  startBtn.disabled = true;
-  pauseBtn.disabled = false;
-  log('Entrenamiento iniciado');
-};
-
-pauseBtn.onclick = () => {
-  if (!timerInterval) return;
-  paused = !paused;
-  pauseBtn.textContent = paused ? 'Reanudar' : 'Pausa';
-  statusEl.textContent = paused ? 'Pausado' : 'En curso';
-  log(paused ? 'Pausado' : 'Reanudado');
-};
-
-function tick() {
-  if (paused) return;
-  remaining--;
-  if (remaining <= 0) {
-    currentIndex++;
-    if (currentIndex >= workout.length) {
-      clearInterval(timerInterval); timerInterval = null;
-      targetEl.textContent = 'FIN'; timerEl.textContent = '00:00';
-      statusEl.textContent = 'Terminado';
-      startBtn.disabled = false;
-      pauseBtn.disabled = true;
-      // Save session
-      const totalSec = powerCount > 0 ? Math.round(powerSum / (powerCount || 1) * 0) : 0; // placeholder
-      const durationMin = Math.round((Date.now() - sessionStartTime) / 60000);
-      const avg = powerCount ? Math.round(powerSum / powerCount) : 0;
-      const compliance = totalActiveTime > 0 ? Math.round((timeInZone / totalActiveTime) * 100) : 0;
-      const tss = Math.round((durationMin * avg * avg) / (125 * 125 * 36));
-      saveSession({
-        date: new Date().toLocaleString(),
-        name: workoutTitle.textContent,
-        duration: durationMin + ' min',
-        avgPower: avg,
-        distance: distanceKm.toFixed(2),
-        tss: tss,
-        compliance: compliance
-      });
-      log('Sesión guardada (cumplimiento: ' + compliance + '%)');
-      return;
-    }
-    remaining = workout[currentIndex].d;
-    updateStep();
-  }
-  const m = Math.floor(remaining / 60), s = remaining % 60;
-  timerEl.textContent = m + ':' + String(s).padStart(2, '0');
-}
-
 function updateStep() {
   playBeep();
   const step = workout[currentIndex];
   targetEl.textContent = step.t;
-  updatePowerColor();
+  updateColor();
   document.querySelectorAll('.interval').forEach((el, i) => {
     el.classList.toggle('active', i === currentIndex);
     el.classList.toggle('past', i < currentIndex);
   });
 }
+
+function tick() {
+  if (paused) return;
+  remaining--;
+  elapsed++;
+  totalTimeEl.textContent = fmt(elapsed);
+  if (remaining <= 0) {
+    currentIndex++;
+    if (currentIndex >= workout.length) {
+      clearInterval(timerInterval); timerInterval = null;
+      targetEl.textContent = 'FIN';
+      timerEl.textContent = '00:00';
+      statusEl.textContent = 'Terminado';
+      $('startBtn').disabled = false;
+      $('pauseBtn').disabled = true;
+      const avg = powerCount ? Math.round(powerSum / powerCount) : 0;
+      const comp = totalActive ? Math.round(timeInZone / totalActive * 100) : 0;
+      const tss = Math.round((elapsed / 60) * avg * avg / (125 * 125 * 36));
+      const hist = JSON.parse(localStorage.getItem('entreno_hist') || '[]');
+      hist.unshift({
+        date: new Date().toLocaleString(),
+        name: sessions[sessionSelect.value].name,
+        duration: fmt(elapsed),
+        avgPower: avg,
+        compliance: comp,
+        distance: distanceKm.toFixed(2),
+        tss
+      });
+      localStorage.setItem('entreno_hist', JSON.stringify(hist.slice(0, 40)));
+      log('Guardado. Cumplimiento ' + comp + '%');
+      return;
+    }
+    remaining = workout[currentIndex].d;
+    updateStep();
+  }
+  timerEl.textContent = fmt(remaining);
+}
+
+$('startBtn').onclick = () => {
+  if (!workout.length || timerInterval) return;
+  powerSum = powerCount = timeInZone = totalActive = 0;
+  distanceKm = 0; distanceEl.textContent = '0.00';
+  avgPowerEl.textContent = '--';
+  powerHistory = []; targetHistory = [];
+  currentIndex = 0; remaining = workout[0].d; elapsed = 0;
+  paused = false;
+  sessionStart = Date.now();
+  lastPowerTime = Date.now();
+  updateStep();
+  timerInterval = setInterval(tick, 1000);
+  $('startBtn').disabled = true;
+  $('pauseBtn').disabled = false;
+  log('Iniciado');
+};
+
+$('pauseBtn').onclick = () => {
+  if (!timerInterval) return;
+  paused = !paused;
+  $('pauseBtn').textContent = paused ? 'Reanudar' : 'Pausa';
+  statusEl.textContent = paused ? 'Pausado' : 'En curso';
+};
+
+$('dashboardBtn').onclick = () => {
+  const hist = JSON.parse(localStorage.getItem('entreno_hist') || '[]');
+  const el = $('historyList');
+  if (!hist.length) { el.innerHTML = 'Sin sesiones todavía.'; }
+  else {
+    let h = '<table style="width:100%;font-size:0.85rem;border-collapse:collapse">';
+    h += '<tr><th>Fecha</th><th>Sesión</th><th>Tiempo</th><th>Media</th><th>Cumpl.</th><th>Dist</th><th>TSS</th></tr>';
+    hist.forEach(s => {
+      h += `<tr><td>${s.date}</td><td>${s.name}</td><td>${s.duration}</td><td>${s.avgPower}W</td><td>${s.compliance}%</td><td>${s.distance}</td><td>${s.tss}</td></tr>`;
+    });
+    h += '</table>';
+    el.innerHTML = h;
+  }
+  $('dashboard').style.display = 'block';
+};
 </script>
 </body>
 </html>
