@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<title>Entreno Rodillo</title>
+<title>Rodillo de Rolo</title>
 <style>
   body { font-family: system-ui, sans-serif; background: #0d0d0d; color: #eee; margin: 0; padding: 14px; text-align: center; }
   h1 { font-size: 1.35rem; margin: 6px 0 2px; }
@@ -40,7 +40,7 @@
 </head>
 <body>
 
-<h1>Entreno Rodillo</h1>
+<h1>Rodillo de Rolo</h1>
 <div id="status">Desconectado</div>
 
 <select id="sessionSelect">
@@ -348,8 +348,10 @@ function playBeep() {
 }
 
 function wattsToSpeedKmh(watts) {
-  if (watts < 25) return 0;
-  return Math.min(3.6 * Math.sqrt(watts / 8.2), 48);
+  if (watts < 20) return 0;
+  const totalMass = 79 + 8;
+  const speed = 3.2 * Math.sqrt(watts / (totalMass * 0.11));
+  return Math.min(speed, 42);
 }
 
 function addDistance(watts, dtSeconds) {
