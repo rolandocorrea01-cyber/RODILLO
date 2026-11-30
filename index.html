@@ -4,22 +4,30 @@
 <meta charset="UTF-8">
 <title>Entreno Rodillo</title>
 <style>
-  body { font-family: system-ui, sans-serif; background: #111; color: #eee; margin: 0; padding: 16px; text-align: center; }
-  h1 { font-size: 1.3rem; margin: 8px 0; }
-  #status { margin: 8px 0; color: #aaa; min-height: 1.2em; }
-  button, select { background: #0066cc; color: white; border: none; padding: 10px 18px; font-size: 1rem; border-radius: 8px; cursor: pointer; margin: 6px; }
-  button:disabled { background: #444; cursor: not-allowed; }
-  button.pause { background: #c60; }
-  select { background: #333; }
-  .big { font-size: 3.2rem; font-weight: bold; margin: 4px 0; }
-  .label { font-size: 0.85rem; color: #aaa; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; max-width: 900px; margin: 16px auto; }
-  .card { background: #222; padding: 12px; border-radius: 12px; }
+  body { font-family: system-ui, sans-serif; background: #0d0d0d; color: #eee; margin: 0; padding: 16px; text-align: center; }
+  h1 { font-size: 1.4rem; margin: 8px 0 4px; }
+  #status { margin: 6px 0 12px; color: #888; min-height: 1.2em; }
+  button, select { background: #0066cc; color: white; border: none; padding: 10px 18px; font-size: 1rem; border-radius: 8px; cursor: pointer; margin: 5px; }
+  button:disabled { background: #333; cursor: not-allowed; }
+  button.pause { background: #e67e22; }
+  select { background: #222; }
+  .power-display { display: flex; justify-content: center; align-items: center; gap: 30px; margin: 10px 0 16px; flex-wrap: wrap; }
+  .power-box { background: #1a1a1a; border-radius: 16px; padding: 16px 28px; min-width: 160px; }
+  .power-box .value { font-size: 5.5rem; font-weight: 700; line-height: 1; }
+  .power-box .label { font-size: 0.9rem; color: #aaa; margin-top: 4px; }
+  .power-box.target .value { color: #f39c12; }
+  .power-box.actual .value { color: #2ecc71; }
+  .power-box.actual.over .value { color: #e74c3c; }
+  .power-box.actual.under .value { color: #3498db; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; max-width: 800px; margin: 12px auto; }
+  .card { background: #1a1a1a; padding: 12px; border-radius: 12px; }
+  .card .big { font-size: 2.4rem; font-weight: bold; }
+  .card .label { font-size: 0.8rem; color: #888; }
   #workout { background: #1a1a1a; padding: 12px; border-radius: 12px; margin: 16px auto; max-width: 700px; text-align: left; }
-  .interval { margin: 4px 0; padding: 6px; border-radius: 6px; }
-  .active { background: #0a4; color: white; font-weight: bold; }
-  .past { opacity: 0.45; }
-  #log { background: #1a1a1a; color: #8f8; font-family: monospace; font-size: 0.78rem; text-align: left; padding: 8px; border-radius: 8px; max-width: 700px; margin: 12px auto; height: 140px; overflow-y: auto; }
+  .interval { margin: 4px 0; padding: 6px 8px; border-radius: 6px; }
+  .active { background: #27ae60; color: white; font-weight: bold; }
+  .past { opacity: 0.4; }
+  #log { background: #111; color: #6c6; font-family: monospace; font-size: 0.75rem; text-align: left; padding: 8px; border-radius: 8px; max-width: 700px; margin: 12px auto; height: 90px; overflow-y: auto; }
   canvas { background: #1a1a1a; border-radius: 12px; margin: 12px auto; display: block; max-width: 100%; }
 </style>
 </head>
@@ -44,23 +52,37 @@
 </select>
 <br>
 <button id="connectPowerBtn">Conectar Power Meter</button>
-<button id="connectCadenceBtn">Conectar Cadencia</button>
 <button id="connectHRBtn">Conectar FC</button>
-<button id="diagnoseBtn">Diagnosticar Dispositivo</button>
 <br>
 <button id="startBtn" disabled>Iniciar</button>
 <button id="pauseBtn" class="pause" disabled>Pausa</button>
+<button id="dashboardBtn">Ver Historial</button>
 
-<div class="grid">
-  <div class="card"><div class="label">POTENCIA</div><div class="big" id="power">--</div><div class="label">W</div></div>
-  <div class="card"><div class="label">CADENCIA</div><div class="big" id="cadence">--</div><div class="label">rpm</div></div>
-  <div class="card"><div class="label">FC</div><div class="big" id="hr">--</div><div class="label">bpm</div></div>
-  <div class="card"><div class="label">OBJETIVO</div><div class="big" id="target">--</div><div class="label">W</div></div>
-  <div class="card"><div class="label">RESTANTE</div><div class="big" id="timer">--:--</div><div class="label">intervalo</div></div>
-  <div class="card"><div class="label">PROMEDIO</div><div class="big" id="avgPower">--</div><div class="label">W</div></div>
+<div id="dashboard" style="display:none; background:#1a1a1a; border-radius:12px; padding:16px; margin:16px auto; max-width:800px; text-align:left;">
+  <h2 style="margin-top:0;">Historial de entrenamientos</h2>
+  <div id="historyList"></div>
+  <button onclick="document.getElementById('dashboard').style.display='none'">Cerrar</button>
 </div>
 
-<canvas id="chart" width="700" height="180"></canvas>
+<div class="power-display">
+  <div class="power-box actual" id="actualBox">
+    <div class="value" id="power">--</div>
+    <div class="label">POTENCIA ACTUAL</div>
+  </div>
+  <div class="power-box target">
+    <div class="value" id="target">--</div>
+    <div class="label">OBJETIVO</div>
+  </div>
+</div>
+
+<div class="grid">
+  <div class="card"><div class="label">FC</div><div class="big" id="hr">--</div><div class="label">bpm</div></div>
+  <div class="card"><div class="label">RESTANTE</div><div class="big" id="timer">--:--</div><div class="label">intervalo</div></div>
+  <div class="card"><div class="label">PROMEDIO</div><div class="big" id="avgPower">--</div><div class="label">W</div></div>
+  <div class="card"><div class="label">DISTANCIA EST.</div><div class="big" id="distance">0.0</div><div class="label">km</div></div>
+</div>
+
+<canvas id="chart" width="700" height="200"></canvas>
 
 <div id="workout">
   <strong id="workoutTitle">Selecciona sesión</strong>
@@ -71,12 +93,15 @@
 <script>
 const CPS = '00001818-0000-1000-8000-00805f9b34fb';
 const CPM = '00002a63-0000-1000-8000-00805f9b34fb';
-const CSC = '00001816-0000-1000-8000-00805f9b34fb';
-const CSCM = '00002a5b-0000-1000-8000-00805f9b34fb';
 const HRS = '0000180d-0000-1000-8000-00805f9b34fb';
 const HRM = '00002a37-0000-1000-8000-00805f9b34fb';
 
 const sessions = {
+  test: { name: 'Prueba 2 min', steps: [
+    {n:'Calentamiento',d:30,t:70},
+    {n:'Esfuerzo',d:60,t:100},
+    {n:'Enfriamiento',d:30,t:60}
+  ]},
   s1_mar: { name: 'S1 Martes – Tempo 3×10', steps: [
     {n:'Calentamiento',d:600,t:80},{n:'Tempo 1',d:600,t:105},{n:'Recup',d:300,t:75},
     {n:'Tempo 2',d:600,t:105},{n:'Recup',d:300,t:75},{n:'Tempo 3',d:600,t:105},{n:'Enfriamiento',d:600,t:70}
@@ -143,51 +168,106 @@ const sessions = {
 };
 
 let workout = [], currentIndex = -1, remaining = 0, timerInterval = null, paused = false;
-let power = 0, powerSum = 0, powerCount = 0;
+let timeInZone = 0;
+let totalActiveTime = 0;
 let powerHistory = [], targetHistory = [];
-const MAX_POINTS = 240;
+const MAX_POINTS = 300;
 let audioCtx;
+let sessionStartTime = 0;
 
 const $ = id => document.getElementById(id);
-const statusEl = $('status'), powerEl = $('power'), cadenceEl = $('cadence'), hrEl = $('hr');
-const targetEl = $('target'), timerEl = $('timer'), avgPowerEl = $('avgPower');
+const statusEl = $('status'), powerEl = $('power'), hrEl = $('hr');
+const targetEl = $('target'), timerEl = $('timer'), avgPowerEl = $('avgPower'), distanceEl = $('distance');
+const actualBox = $('actualBox');
 const intervalsEl = $('intervals'), workoutTitle = $('workoutTitle'), logEl = $('log');
 const canvas = $('chart'), ctx = canvas.getContext('2d');
 const sessionSelect = $('sessionSelect');
 const connectPowerBtn = $('connectPowerBtn');
-const connectCadenceBtn = $('connectCadenceBtn');
 const connectHRBtn = $('connectHRBtn');
-const diagnoseBtn = $('diagnoseBtn');
 const startBtn = $('startBtn');
-const pauseBtn = $('pauseBtn');
+const dashboardBtn = $('dashboardBtn');
+const dashboardEl = $('dashboard');
+const historyList = $('historyList');
+
+function loadHistory() {
+  try {
+    return JSON.parse(localStorage.getItem('entreno_history') || '[]');
+  } catch { return []; }
+}
+
+function saveSession(session) {
+  const history = loadHistory();
+  history.unshift(session);
+  if (history.length > 50) history.pop();
+  localStorage.setItem('entreno_history', JSON.stringify(history));
+}
+
+function showDashboard() {
+  const history = loadHistory();
+  if (history.length === 0) {
+    historyList.innerHTML = '<p>No hay entrenamientos guardados todavía.</p>';
+  } else {
+    let html = '<table style="width:100%; border-collapse:collapse; font-size:0.9rem;">';
+    html += '<tr style="border-bottom:1px solid #333;"><th>Fecha</th><th>Sesión</th><th>Tiempo</th><th>Pot. media</th><th>Cumplimiento</th><th>Dist. est.</th><th>TSS</th></tr>';
+    history.forEach(s => {
+      html += `<tr style="border-bottom:1px solid #222;">
+        <td>${s.date}</td>
+        <td>${s.name}</td>
+        <td>${s.duration}</td>
+        <td>${s.avgPower} W</td>
+        <td>${s.compliance || '-'}%</td>
+        <td>${s.distance} km</td>
+        <td>${s.tss}</td>
+      </tr>`;
+    });
+    html += '</table>';
+    historyList.innerHTML = html;
+  }
+  dashboardEl.style.display = 'block';
+}
+
+dashboardBtn.onclick = showDashboard;
 
 function log(m) {
   logEl.innerHTML += `[${new Date().toLocaleTimeString()}] ${m}<br>`;
   logEl.scrollTop = logEl.scrollHeight;
 }
 
+function updatePowerColor() {
+  const tgt = parseInt(targetEl.textContent) || 0;
+  actualBox.classList.remove('over', 'under');
+  if (tgt > 0 && power > 0) {
+    if (power > tgt * 1.08) actualBox.classList.add('over');
+    else if (power < tgt * 0.92) actualBox.classList.add('under');
+  }
+}
+
 function drawChart() {
   const w = canvas.width, h = canvas.height;
   ctx.clearRect(0, 0, w, h);
-  ctx.strokeStyle = '#333';
+  // grid
+  ctx.strokeStyle = '#2a2a2a';
   ctx.beginPath();
-  for (let y = 0; y < h; y += 36) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+  for (let y = 0; y < h; y += 40) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
   ctx.stroke();
   if (powerHistory.length < 2) return;
-  const maxP = Math.max(160, ...powerHistory, ...targetHistory);
+  const maxP = Math.max(180, ...powerHistory, ...targetHistory);
   const sx = w / (MAX_POINTS - 1);
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = '#fa0';
+  // target
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#f39c12';
   ctx.beginPath();
   targetHistory.forEach((v, i) => {
-    const x = i * sx, y = h - (v / maxP) * (h - 16);
+    const x = i * sx, y = h - (v / maxP) * (h - 20);
     i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
   });
   ctx.stroke();
-  ctx.strokeStyle = '#0f0';
+  // power
+  ctx.strokeStyle = '#2ecc71';
+  ctx.lineWidth = 2.5;
   ctx.beginPath();
   powerHistory.forEach((v, i) => {
-    const x = i * sx, y = h - (v / maxP) * (h - 16);
+    const x = i * sx, y = h - (v / maxP) * (h - 20);
     i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
   });
   ctx.stroke();
@@ -198,7 +278,6 @@ function renderWorkout() {
   workout.forEach((s, i) => {
     const d = document.createElement('div');
     d.className = 'interval';
-    d.id = 'step-' + i;
     d.textContent = `${s.n} — ${Math.floor(s.d/60)} min @ ${s.t} W`;
     intervalsEl.appendChild(d);
   });
@@ -214,9 +293,16 @@ sessionSelect.onchange = () => {
   startBtn.disabled = false;
   pauseBtn.disabled = true;
   pauseBtn.textContent = 'Pausa';
-  currentIndex = -1; targetEl.textContent = '--'; timerEl.textContent = '--:--';
-  powerSum = powerCount = 0; avgPowerEl.textContent = '--';
-  powerHistory = []; targetHistory = []; drawChart();
+  currentIndex = -1;
+  targetEl.textContent = '--';
+  timerEl.textContent = '--:--';
+  powerSum = powerCount = 0;
+  avgPowerEl.textContent = '--';
+  distanceKm = 0;
+  distanceEl.textContent = '0.0';
+  powerHistory = []; targetHistory = [];
+  drawChart();
+  updatePowerColor();
 };
 sessionSelect.onchange();
 
@@ -226,43 +312,29 @@ function playBeep() {
     const o = audioCtx.createOscillator(), g = audioCtx.createGain();
     o.connect(g); g.connect(audioCtx.destination);
     o.frequency.value = 880;
-    g.gain.setValueAtTime(0.25, audioCtx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
-    o.start(); o.stop(audioCtx.currentTime + 0.25);
+    g.gain.setValueAtTime(0.3, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+    o.start(); o.stop(audioCtx.currentTime + 0.3);
   } catch(e) {}
 }
 
-diagnoseBtn.onclick = async () => {
-  try {
-    statusEl.textContent = 'Selecciona el dispositivo a diagnosticar...';
-    log('--- Diagnóstico ---');
-    const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true });
-    log('Dispositivo: ' + (dev.name || '(sin nombre)') + ' | id: ' + dev.id);
-    const server = await dev.gatt.connect();
-    log('Conectado. Listando servicios...');
-    const services = await server.getPrimaryServices();
-    if (services.length === 0) {
-      log('No se encontraron servicios.');
-    } else {
-      for (const s of services) {
-        log('Servicio: ' + s.uuid);
-        try {
-          const chars = await s.getCharacteristics();
-          for (const c of chars) {
-            log('  Característica: ' + c.uuid);
-          }
-        } catch (e) {
-          log('  (no se pudieron leer características)');
-        }
-      }
-    }
-    statusEl.textContent = 'Diagnóstico terminado (mira el log)';
-    log('--- Fin diagnóstico ---');
-  } catch (e) {
-    statusEl.textContent = 'Error diagnóstico: ' + e.message;
-    log('Error: ' + e.message);
-  }
-};
+// Better indoor distance estimate (flat, no wind)
+// Simplified from physics models similar to bikecalculator.com
+// Assumes ~80 kg rider + bike, typical CdA and Crr for indoor
+function wattsToSpeedKmh(watts) {
+  if (watts < 30) return 0;
+  // Approximate: speed ≈ k * watts^0.5 on flat (simplified)
+  // Tuned roughly for indoor trainer feel
+  const speed = 3.6 * Math.sqrt(watts / 8.5);
+  return Math.min(speed, 45); // cap
+}
+
+function addDistance(watts, dtSeconds) {
+  const speedKmh = wattsToSpeedKmh(watts);
+  if (speedKmh <= 0) return;
+  distanceKm += (speedKmh * dtSeconds) / 3600;
+  distanceEl.textContent = distanceKm.toFixed(2);
+}
 
 connectPowerBtn.onclick = async () => {
   try {
@@ -274,17 +346,32 @@ connectPowerBtn.onclick = async () => {
     const service = await server.getPrimaryService(CPS);
     const char = await service.getCharacteristic(CPM);
     await char.startNotifications();
+    lastPowerTime = Date.now();
     char.addEventListener('characteristicvaluechanged', ev => {
+      const now = Date.now();
+      const dt = (now - lastPowerTime) / 1000;
+      lastPowerTime = now;
       const v = ev.target.value;
       power = v.getInt16(2, true);
       powerEl.textContent = power;
-      if (timerInterval && !paused) {
+      updatePowerColor();
+      if (timerInterval && !paused && dt > 0 && dt < 5) {
+        addDistance(power, dt);
         powerHistory.push(power);
         const tgt = (currentIndex >= 0 && workout[currentIndex]) ? workout[currentIndex].t : 0;
         targetHistory.push(tgt);
         if (powerHistory.length > MAX_POINTS) { powerHistory.shift(); targetHistory.shift(); }
         drawChart();
-        if (power > 0) { powerSum += power; powerCount++; avgPowerEl.textContent = Math.round(powerSum / powerCount); }
+        if (power > 0) {
+          powerSum += power;
+          powerCount++;
+          avgPowerEl.textContent = Math.round(powerSum / powerCount);
+          // Compliance: within ±8% of target
+          totalActiveTime += dt;
+          if (tgt > 0 && power >= tgt * 0.92 && power <= tgt * 1.08) {
+            timeInZone += dt;
+          }
+        }
       }
     });
     statusEl.textContent = 'Power conectado: ' + (dev.name || 'OK');
@@ -294,42 +381,6 @@ connectPowerBtn.onclick = async () => {
   } catch (e) {
     statusEl.textContent = 'Error power: ' + e.message;
     log('Error power: ' + e.message);
-  }
-};
-
-connectCadenceBtn.onclick = async () => {
-  try {
-    statusEl.textContent = 'Buscando cadencia...';
-    log('Buscando sensor de cadencia');
-    const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [CSC] });
-    log('Cadencia: ' + (dev.name || dev.id));
-    const server = await dev.gatt.connect();
-    const service = await server.getPrimaryService(CSC);
-    const char = await service.getCharacteristic(CSCM);
-    await char.startNotifications();
-    let lastT = 0, lastR = 0;
-    char.addEventListener('characteristicvaluechanged', ev => {
-      const v = ev.target.value;
-      if (v.getUint8(0) & 0x02) {
-        const revs = v.getUint16(1, true);
-        const time = v.getUint16(3, true);
-        if (lastT && time !== lastT) {
-          let dt = time - lastT; if (dt < 0) dt += 65536;
-          const dr = revs - lastR;
-          if (dr > 0 && dt > 0) {
-            const rpm = Math.round(dr * 1024 * 60 / dt);
-            if (rpm > 0 && rpm < 220) cadenceEl.textContent = rpm;
-          }
-        }
-        lastR = revs; lastT = time;
-      }
-    });
-    statusEl.textContent = 'Cadencia conectada';
-    log('Cadencia OK');
-    connectCadenceBtn.disabled = true;
-  } catch (e) {
-    statusEl.textContent = 'Error cadencia: ' + e.message;
-    log('Error cadencia: ' + e.message);
   }
 };
 
@@ -360,10 +411,16 @@ connectHRBtn.onclick = async () => {
 
 startBtn.onclick = () => {
   if (!workout.length || timerInterval) return;
-  powerSum = powerCount = 0; avgPowerEl.textContent = '--';
+  powerSum = powerCount = 0;
+  timeInZone = 0;
+  totalActiveTime = 0;
+  avgPowerEl.textContent = '--';
+  distanceKm = 0; distanceEl.textContent = '0.0';
   powerHistory = []; targetHistory = [];
   currentIndex = 0; remaining = workout[0].d;
   paused = false;
+  sessionStartTime = Date.now();
+  lastPowerTime = Date.now();
   updateStep();
   timerInterval = setInterval(tick, 1000);
   startBtn.disabled = true;
@@ -390,7 +447,22 @@ function tick() {
       statusEl.textContent = 'Terminado';
       startBtn.disabled = false;
       pauseBtn.disabled = true;
-      log('Fin del entrenamiento');
+      // Save session
+      const totalSec = powerCount > 0 ? Math.round(powerSum / (powerCount || 1) * 0) : 0; // placeholder
+      const durationMin = Math.round((Date.now() - sessionStartTime) / 60000);
+      const avg = powerCount ? Math.round(powerSum / powerCount) : 0;
+      const compliance = totalActiveTime > 0 ? Math.round((timeInZone / totalActiveTime) * 100) : 0;
+      const tss = Math.round((durationMin * avg * avg) / (125 * 125 * 36));
+      saveSession({
+        date: new Date().toLocaleString(),
+        name: workoutTitle.textContent,
+        duration: durationMin + ' min',
+        avgPower: avg,
+        distance: distanceKm.toFixed(2),
+        tss: tss,
+        compliance: compliance
+      });
+      log('Sesión guardada (cumplimiento: ' + compliance + '%)');
       return;
     }
     remaining = workout[currentIndex].d;
@@ -404,6 +476,7 @@ function updateStep() {
   playBeep();
   const step = workout[currentIndex];
   targetEl.textContent = step.t;
+  updatePowerColor();
   document.querySelectorAll('.interval').forEach((el, i) => {
     el.classList.toggle('active', i === currentIndex);
     el.classList.toggle('past', i < currentIndex);
