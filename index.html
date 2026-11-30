@@ -9,16 +9,17 @@
   #status { margin: 8px 0; color: #aaa; min-height: 1.2em; }
   button, select { background: #0066cc; color: white; border: none; padding: 10px 18px; font-size: 1rem; border-radius: 8px; cursor: pointer; margin: 6px; }
   button:disabled { background: #444; cursor: not-allowed; }
+  button.pause { background: #c60; }
   select { background: #333; }
-  .big { font-size: 3.5rem; font-weight: bold; margin: 4px 0; }
+  .big { font-size: 3.2rem; font-weight: bold; margin: 4px 0; }
   .label { font-size: 0.85rem; color: #aaa; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; max-width: 900px; margin: 16px auto; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; max-width: 900px; margin: 16px auto; }
   .card { background: #222; padding: 12px; border-radius: 12px; }
   #workout { background: #1a1a1a; padding: 12px; border-radius: 12px; margin: 16px auto; max-width: 700px; text-align: left; }
   .interval { margin: 4px 0; padding: 6px; border-radius: 6px; }
   .active { background: #0a4; color: white; font-weight: bold; }
   .past { opacity: 0.45; }
-  #log { background: #1a1a1a; color: #8f8; font-family: monospace; font-size: 0.8rem; text-align: left; padding: 8px; border-radius: 8px; max-width: 700px; margin: 12px auto; height: 100px; overflow-y: auto; }
+  #log { background: #1a1a1a; color: #8f8; font-family: monospace; font-size: 0.78rem; text-align: left; padding: 8px; border-radius: 8px; max-width: 700px; margin: 12px auto; height: 140px; overflow-y: auto; }
   canvas { background: #1a1a1a; border-radius: 12px; margin: 12px auto; display: block; max-width: 100%; }
 </style>
 </head>
@@ -45,7 +46,10 @@
 <button id="connectPowerBtn">Conectar Power Meter</button>
 <button id="connectCadenceBtn">Conectar Cadencia</button>
 <button id="connectHRBtn">Conectar FC</button>
+<button id="diagnoseBtn">Diagnosticar Dispositivo</button>
+<br>
 <button id="startBtn" disabled>Iniciar</button>
+<button id="pauseBtn" class="pause" disabled>Pausa</button>
 
 <div class="grid">
   <div class="card"><div class="label">POTENCIA</div><div class="big" id="power">--</div><div class="label">W</div></div>
@@ -138,7 +142,7 @@ const sessions = {
   ]}
 };
 
-let workout = [], currentIndex = -1, remaining = 0, timerInterval = null;
+let workout = [], currentIndex = -1, remaining = 0, timerInterval = null, paused = false;
 let power = 0, powerSum = 0, powerCount = 0;
 let powerHistory = [], targetHistory = [];
 const MAX_POINTS = 240;
@@ -153,7 +157,9 @@ const sessionSelect = $('sessionSelect');
 const connectPowerBtn = $('connectPowerBtn');
 const connectCadenceBtn = $('connectCadenceBtn');
 const connectHRBtn = $('connectHRBtn');
+const diagnoseBtn = $('diagnoseBtn');
 const startBtn = $('startBtn');
+const pauseBtn = $('pauseBtn');
 
 function log(m) {
   logEl.innerHTML += `[${new Date().toLocaleTimeString()}] ${m}<br>`;
@@ -203,7 +209,11 @@ sessionSelect.onchange = () => {
   workout = s.steps;
   workoutTitle.textContent = s.name;
   renderWorkout();
-  if (timerInterval) { clearInterval(timerInterval); timerInterval = null; startBtn.disabled = false; }
+  if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+  paused = false;
+  startBtn.disabled = false;
+  pauseBtn.disabled = true;
+  pauseBtn.textContent = 'Pausa';
   currentIndex = -1; targetEl.textContent = '--'; timerEl.textContent = '--:--';
   powerSum = powerCount = 0; avgPowerEl.textContent = '--';
   powerHistory = []; targetHistory = []; drawChart();
@@ -222,6 +232,38 @@ function playBeep() {
   } catch(e) {}
 }
 
+diagnoseBtn.onclick = async () => {
+  try {
+    statusEl.textContent = 'Selecciona el dispositivo a diagnosticar...';
+    log('--- Diagnóstico ---');
+    const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true });
+    log('Dispositivo: ' + (dev.name || '(sin nombre)') + ' | id: ' + dev.id);
+    const server = await dev.gatt.connect();
+    log('Conectado. Listando servicios...');
+    const services = await server.getPrimaryServices();
+    if (services.length === 0) {
+      log('No se encontraron servicios.');
+    } else {
+      for (const s of services) {
+        log('Servicio: ' + s.uuid);
+        try {
+          const chars = await s.getCharacteristics();
+          for (const c of chars) {
+            log('  Característica: ' + c.uuid);
+          }
+        } catch (e) {
+          log('  (no se pudieron leer características)');
+        }
+      }
+    }
+    statusEl.textContent = 'Diagnóstico terminado (mira el log)';
+    log('--- Fin diagnóstico ---');
+  } catch (e) {
+    statusEl.textContent = 'Error diagnóstico: ' + e.message;
+    log('Error: ' + e.message);
+  }
+};
+
 connectPowerBtn.onclick = async () => {
   try {
     statusEl.textContent = 'Buscando power meter...';
@@ -236,7 +278,7 @@ connectPowerBtn.onclick = async () => {
       const v = ev.target.value;
       power = v.getInt16(2, true);
       powerEl.textContent = power;
-      if (timerInterval) {
+      if (timerInterval && !paused) {
         powerHistory.push(power);
         const tgt = (currentIndex >= 0 && workout[currentIndex]) ? workout[currentIndex].t : 0;
         targetHistory.push(tgt);
@@ -321,26 +363,42 @@ startBtn.onclick = () => {
   powerSum = powerCount = 0; avgPowerEl.textContent = '--';
   powerHistory = []; targetHistory = [];
   currentIndex = 0; remaining = workout[0].d;
+  paused = false;
   updateStep();
-  timerInterval = setInterval(() => {
-    remaining--;
-    if (remaining <= 0) {
-      currentIndex++;
-      if (currentIndex >= workout.length) {
-        clearInterval(timerInterval); timerInterval = null;
-        targetEl.textContent = 'FIN'; timerEl.textContent = '00:00';
-        statusEl.textContent = 'Terminado'; startBtn.disabled = false;
-        log('Fin del entrenamiento'); return;
-      }
-      remaining = workout[currentIndex].d;
-      updateStep();
-    }
-    const m = Math.floor(remaining / 60), s = remaining % 60;
-    timerEl.textContent = m + ':' + String(s).padStart(2, '0');
-  }, 1000);
+  timerInterval = setInterval(tick, 1000);
   startBtn.disabled = true;
+  pauseBtn.disabled = false;
   log('Entrenamiento iniciado');
 };
+
+pauseBtn.onclick = () => {
+  if (!timerInterval) return;
+  paused = !paused;
+  pauseBtn.textContent = paused ? 'Reanudar' : 'Pausa';
+  statusEl.textContent = paused ? 'Pausado' : 'En curso';
+  log(paused ? 'Pausado' : 'Reanudado');
+};
+
+function tick() {
+  if (paused) return;
+  remaining--;
+  if (remaining <= 0) {
+    currentIndex++;
+    if (currentIndex >= workout.length) {
+      clearInterval(timerInterval); timerInterval = null;
+      targetEl.textContent = 'FIN'; timerEl.textContent = '00:00';
+      statusEl.textContent = 'Terminado';
+      startBtn.disabled = false;
+      pauseBtn.disabled = true;
+      log('Fin del entrenamiento');
+      return;
+    }
+    remaining = workout[currentIndex].d;
+    updateStep();
+  }
+  const m = Math.floor(remaining / 60), s = remaining % 60;
+  timerEl.textContent = m + ':' + String(s).padStart(2, '0');
+}
 
 function updateStep() {
   playBeep();
