@@ -549,69 +549,6 @@ summaryBtn.onclick = () => {
   a.click();
   log('Resumen JPG descargado');
 };
-  const c = document.createElement('canvas');
-  c.width = 900;
-  c.height = 700;
-  const g = c.getContext('2d');
-  g.fillStyle = '#111';
-  g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = '#fff';
-  g.font = 'bold 28px system-ui';
-  g.fillText(workoutTitle.textContent || 'Entrenamiento', 40, 50);
-  g.font = '18px system-ui';
-  g.fillStyle = '#aaa';
-  g.fillText(new Date().toLocaleString(), 40, 80);
-
-  const stats = [
-    ['Potencia media', avgPowerEl.textContent + ' W'],
-    ['Distancia est.', distanceEl.textContent + ' km'],
-    ['Vel. media', avgSpeedEl.textContent + ' km/h'],
-    ['Tiempo', totalTimeEl.textContent],
-    ['FC', hrEl.textContent + ' bpm']
-  ];
-  stats.forEach((s, i) => {
-    g.fillStyle = '#2ecc71';
-    g.font = 'bold 22px system-ui';
-    g.fillText(s[1], 40, 140 + i * 40);
-    g.fillStyle = '#888';
-    g.font = '16px system-ui';
-    g.fillText(s[0], 220, 140 + i * 40);
-  });
-
-  // Mini chart
-  g.strokeStyle = '#333';
-  g.strokeRect(40, 360, 820, 280);
-  if (powerHistory.length > 2) {
-    const maxP = Math.max(160, ...powerHistory, ...targetHistory);
-    const sx = 800 / (powerHistory.length - 1);
-    g.lineWidth = 2;
-    g.strokeStyle = '#f39c12';
-    g.beginPath();
-    targetHistory.forEach((v, i) => {
-      const x = 50 + i * sx;
-      const y = 620 - (v / maxP) * 240;
-      i ? g.lineTo(x, y) : g.moveTo(x, y);
-    });
-    g.stroke();
-    g.strokeStyle = '#2ecc71';
-    g.beginPath();
-    powerHistory.forEach((v, i) => {
-      const x = 50 + i * sx;
-      const y = 620 - (v / maxP) * 240;
-      i ? g.lineTo(x, y) : g.moveTo(x, y);
-    });
-    g.stroke();
-  }
-  g.fillStyle = '#888';
-  g.font = '14px system-ui';
-  g.fillText('Naranja = objetivo   Verde = potencia', 40, 670);
-
-  const a = document.createElement('a');
-  a.download = 'entreno_' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.jpg';
-  a.href = c.toDataURL('image/jpeg', 0.92);
-  a.click();
-  log('Resumen JPG descargado');
-};
 
 toggleLogBtn.onclick = () => {
   logEl.classList.toggle('show');
