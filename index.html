@@ -110,7 +110,7 @@ const HRS = '0000180d-0000-1000-8000-00805f9b34fb';
 const HRM = '00002a37-0000-1000-8000-00805f9b34fb';
 
 const sessions = {
-  test: { name: 'Prueba 1 min', steps: [ {n:'Prueba',d:60,t:100} ] },
+  test: { name: 'Prueba 1 min', steps: [ {n:'Prueba',d:60,t:75} ] },
   s1_mar: { name: 'S1 Martes – Tempo 3×10', steps: [
     {n:'Calentamiento',d:600,t:80},{n:'Tempo 1',d:600,t:105},{n:'Recup',d:300,t:75},
     {n:'Tempo 2',d:600,t:105},{n:'Recup',d:300,t:75},{n:'Tempo 3',d:600,t:105},{n:'Enfriamiento',d:600,t:70}
@@ -386,9 +386,15 @@ connectPowerBtn.onclick = async () => {
       if (timerInterval && !paused && dt > 0 && dt < 4) {
         addDistance(power, dt);
         powerHistory.push(power);
-        const tgt = (currentIndex >= 0 && workout[currentIndex]) ? workout[currentIndex].t : 0;
-        targetHistory.push(tgt);
-        if (powerHistory.length > MAX_POINTS) { powerHistory.shift(); targetHistory.shift(); }
+        // Do not overwrite the full planned targetHistory; just ensure length
+        if (powerHistory.length > targetHistory.length) {
+          const lastT = targetHistory[targetHistory.length - 1] || 0;
+          targetHistory.push(lastT);
+        }
+        if (powerHistory.length > MAX_POINTS) {
+          powerHistory.shift();
+          if (targetHistory.length > MAX_POINTS) targetHistory.shift();
+        }
         drawChart();
         if (power > 0) { powerSum += power; powerCount++; avgPowerEl.textContent = Math.round(powerSum / powerCount); }
       }
@@ -432,7 +438,9 @@ startBtn.onclick = () => {
   powerSum = powerCount = 0; avgPowerEl.textContent = '--';
   distanceKm = 0; distanceEl.textContent = '0.00';
   speedSum = speedCount = 0; speedEl.textContent = '0.0'; avgSpeedEl.textContent = '0.0';
-  powerHistory = []; targetHistory = [];
+  const planned = targetHistory.length ? [...targetHistory] : [];
+  powerHistory = [];
+  if (planned.length) targetHistory = planned;
   currentIndex = 0; remaining = workout[0].d; elapsed = 0;
   paused = false;
   lastPowerTime = Date.now();
@@ -469,6 +477,76 @@ emailBtn.onclick = () => {
 };
 
 summaryBtn.onclick = () => {
+  const c = document.createElement('canvas');
+  c.width = 1000;
+  c.height = 780;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0d0d0d';
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#fff';
+  g.font = 'bold 26px system-ui';
+  g.fillText(workoutTitle.textContent || 'Entrenamiento', 30, 45);
+  g.font = '16px system-ui';
+  g.fillStyle = '#aaa';
+  g.fillText(new Date().toLocaleString() + '  |  79 kg', 30, 72);
+
+  const stats = [
+    ['Potencia media', (avgPowerEl.textContent || '--') + ' W'],
+    ['Distancia est.', (distanceEl.textContent || '0') + ' km'],
+    ['Vel. media', (avgSpeedEl.textContent || '0') + ' km/h'],
+    ['Tiempo', totalTimeEl.textContent || '0:00'],
+    ['FC', (hrEl.textContent || '--') + ' bpm']
+  ];
+  stats.forEach((s, i) => {
+    g.fillStyle = '#2ecc71';
+    g.font = 'bold 20px system-ui';
+    g.fillText(s[1], 30, 120 + i * 36);
+    g.fillStyle = '#888';
+    g.font = '15px system-ui';
+    g.fillText(s[0], 200, 120 + i * 36);
+  });
+
+  // Chart area
+  g.strokeStyle = '#333';
+  g.strokeRect(30, 320, 940, 400);
+  g.fillStyle = '#888';
+  g.font = '13px system-ui';
+  g.fillText('Naranja = objetivo planificado    Verde = potencia real', 30, 745);
+
+  if (powerHistory.length > 2 || targetHistory.length > 2) {
+    const allVals = [...powerHistory, ...targetHistory].filter(v => v > 0);
+    const maxP = Math.max(140, ...allVals);
+    const len = Math.max(powerHistory.length, targetHistory.length, 2);
+    const sx = 900 / (len - 1);
+    g.lineWidth = 2.5;
+    if (targetHistory.length > 1) {
+      g.strokeStyle = '#f39c12';
+      g.beginPath();
+      targetHistory.forEach((v, i) => {
+        const x = 50 + i * sx;
+        const y = 690 - (v / maxP) * 350;
+        i ? g.lineTo(x, y) : g.moveTo(x, y);
+      });
+      g.stroke();
+    }
+    if (powerHistory.length > 1) {
+      g.strokeStyle = '#2ecc71';
+      g.beginPath();
+      powerHistory.forEach((v, i) => {
+        const x = 50 + i * sx;
+        const y = 690 - (v / maxP) * 350;
+        i ? g.lineTo(x, y) : g.moveTo(x, y);
+      });
+      g.stroke();
+    }
+  }
+
+  const a = document.createElement('a');
+  a.download = 'entreno_' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.jpg';
+  a.href = c.toDataURL('image/jpeg', 0.93);
+  a.click();
+  log('Resumen JPG descargado');
+};
   const c = document.createElement('canvas');
   c.width = 900;
   c.height = 700;
