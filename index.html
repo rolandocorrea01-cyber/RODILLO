@@ -2,596 +2,353 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<title>Entreno Rodillo - Conexión Flexible</title>
+<title>Entreno Rodillo</title>
 <style>
-  body { font-family: system-ui, sans-serif; background: #111; color: #eee; margin: 0; padding: 20px; text-align: center; }
-  h1 { font-size: 1.4rem; margin-bottom: 10px; }
-  #status { margin: 10px 0; color: #aaa; min-height: 1.2em; }
-  button, select { background: #0066cc; color: white; border: none; padding: 12px 24px; font-size: 1.1rem; border-radius: 8px; cursor: pointer; margin: 8px; }
-  button:disabled { background: #444; }
+  body { font-family: system-ui, sans-serif; background: #111; color: #eee; margin: 0; padding: 16px; text-align: center; }
+  h1 { font-size: 1.3rem; margin: 8px 0; }
+  #status { margin: 8px 0; color: #aaa; min-height: 1.2em; }
+  button, select { background: #0066cc; color: white; border: none; padding: 10px 18px; font-size: 1rem; border-radius: 8px; cursor: pointer; margin: 6px; }
+  button:disabled { background: #444; cursor: not-allowed; }
   select { background: #333; }
-  .big { font-size: 5rem; font-weight: bold; margin: 10px 0; }
-  .label { font-size: 0.9rem; color: #aaa; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 15px; max-width: 800px; margin: 20px auto; }
-  .card { background: #222; padding: 15px; border-radius: 12px; }
-  #workout { background: #1a1a1a; padding: 15px; border-radius: 12px; margin: 20px auto; max-width: 700px; text-align: left; }
-  .interval { margin: 6px 0; padding: 8px; border-radius: 6px; }
+  .big { font-size: 3.5rem; font-weight: bold; margin: 4px 0; }
+  .label { font-size: 0.85rem; color: #aaa; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; max-width: 900px; margin: 16px auto; }
+  .card { background: #222; padding: 12px; border-radius: 12px; }
+  #workout { background: #1a1a1a; padding: 12px; border-radius: 12px; margin: 16px auto; max-width: 700px; text-align: left; }
+  .interval { margin: 4px 0; padding: 6px; border-radius: 6px; }
   .active { background: #0a4; color: white; font-weight: bold; }
-  .past { opacity: 0.5; }
-  #log { background: #1a1a1a; color: #8f8; font-family: monospace; font-size: 0.85rem; text-align: left; padding: 10px; border-radius: 8px; max-width: 700px; margin: 15px auto; height: 120px; overflow-y: auto; }
+  .past { opacity: 0.45; }
+  #log { background: #1a1a1a; color: #8f8; font-family: monospace; font-size: 0.8rem; text-align: left; padding: 8px; border-radius: 8px; max-width: 700px; margin: 12px auto; height: 100px; overflow-y: auto; }
+  canvas { background: #1a1a1a; border-radius: 12px; margin: 12px auto; display: block; max-width: 100%; }
 </style>
 </head>
 <body>
 
-<h1>Entreno Rodillo – Conexión Flexible</h1>
+<h1>Entreno Rodillo</h1>
 <div id="status">Desconectado</div>
 
 <select id="sessionSelect">
-  <option value="s1_mar">Semana 1 – Martes (Tempo 3×10)</option>
-  <option value="s1_mie">Semana 1 – Miércoles (Sweet Spot 4×8)</option>
-  <option value="s1_vie">Semana 1 – Viernes (Intervalos 6×3)</option>
-  <option value="s2_mar">Semana 2 – Martes (Sweet Spot 4×8)</option>
-  <option value="s2_mie">Semana 2 – Miércoles (Tempo 3×12)</option>
-  <option value="s2_vie">Semana 2 – Viernes (Intervalos 5×4)</option>
-  <option value="s3_mar">Semana 3 – Martes (Sweet Spot 4×10)</option>
-  <option value="s3_mie">Semana 3 – Miércoles (Tempo 2×15)</option>
-  <option value="s3_vie">Semana 3 – Viernes (Intervalos 6×3)</option>
-  <option value="s4_mar">Semana 4 – Martes (Sweet Spot 5×8)</option>
-  <option value="s4_mie">Semana 4 – Miércoles (Tempo 3×12)</option>
-  <option value="s4_vie">Semana 4 – Viernes (Intervalos 5×4)</option>
+  <option value="s1_mar">S1 Martes – Tempo 3×10</option>
+  <option value="s1_mie">S1 Miércoles – Sweet Spot 4×8</option>
+  <option value="s1_vie">S1 Viernes – Intervalos 6×3</option>
+  <option value="s2_mar">S2 Martes – Sweet Spot 4×8</option>
+  <option value="s2_mie">S2 Miércoles – Tempo 3×12</option>
+  <option value="s2_vie">S2 Viernes – Intervalos 5×4</option>
+  <option value="s3_mar">S3 Martes – Sweet Spot 4×10</option>
+  <option value="s3_mie">S3 Miércoles – Tempo 2×15</option>
+  <option value="s3_vie">S3 Viernes – Intervalos 6×3</option>
+  <option value="s4_mar">S4 Martes – Sweet Spot 5×8</option>
+  <option value="s4_mie">S4 Miércoles – Tempo 3×12</option>
+  <option value="s4_vie">S4 Viernes – Intervalos 5×4</option>
 </select>
 <br>
-<button id="connectBtn">Buscar Power Meter</button>
+<button id="connectPowerBtn">Conectar Power Meter</button>
 <button id="connectCadenceBtn">Conectar Cadencia</button>
-<button id="connectHRBtn">Conectar Frecuencia Cardíaca</button>
-<button id="startBtn" disabled>Iniciar Entrenamiento</button>
+<button id="connectHRBtn">Conectar FC</button>
+<button id="startBtn" disabled>Iniciar</button>
 
 <div class="grid">
-  <div class="card">
-    <div class="label">POTENCIA</div>
-    <div class="big" id="power">--</div>
-    <div class="label">vatios</div>
-  </div>
-  <div class="card">
-    <div class="label">CADENCIA</div>
-    <div class="big" id="cadence">--</div>
-    <div class="label">rpm</div>
-  </div>
-  <div class="card">
-    <div class="label">OBJETIVO</div>
-    <div class="big" id="target">--</div>
-    <div class="label">vatios</div>
-  </div>
-  <div class="card">
-    <div class="label">TIEMPO RESTANTE</div>
-    <div class="big" id="timer">--:--</div>
-    <div class="label">intervalo</div>
-  </div>
-  <div class="card">
-    <div class="label">FC</div>
-    <div class="big" id="hr">--</div>
-    <div class="label">bpm</div>
-  </div>
+  <div class="card"><div class="label">POTENCIA</div><div class="big" id="power">--</div><div class="label">W</div></div>
+  <div class="card"><div class="label">CADENCIA</div><div class="big" id="cadence">--</div><div class="label">rpm</div></div>
+  <div class="card"><div class="label">FC</div><div class="big" id="hr">--</div><div class="label">bpm</div></div>
+  <div class="card"><div class="label">OBJETIVO</div><div class="big" id="target">--</div><div class="label">W</div></div>
+  <div class="card"><div class="label">RESTANTE</div><div class="big" id="timer">--:--</div><div class="label">intervalo</div></div>
+  <div class="card"><div class="label">PROMEDIO</div><div class="big" id="avgPower">--</div><div class="label">W</div></div>
 </div>
 
-<canvas id="chart" width="700" height="200" style="background:#1a1a1a; border-radius:12px; margin:15px auto; display:block; max-width:100%;"></canvas>
+<canvas id="chart" width="700" height="180"></canvas>
 
 <div id="workout">
-  <strong id="workoutTitle">Selecciona una sesión</strong>
+  <strong id="workoutTitle">Selecciona sesión</strong>
   <div id="intervals"></div>
 </div>
-
 <div id="log"></div>
 
 <script>
-const CPS_UUID = '00001818-0000-1000-8000-00805f9b34fb';
-const CSC_UUID = '00001816-0000-1000-8000-00805f9b34fb'; // Cycling Speed and Cadence
-const HR_UUID = '0000180d-0000-1000-8000-00805f9b34fb';
-const HR_MEASUREMENT_UUID = '00002a37-0000-1000-8000-00805f9b34fb';
+const CPS = '00001818-0000-1000-8000-00805f9b34fb';
+const CPM = '00002a63-0000-1000-8000-00805f9b34fb';
+const CSC = '00001816-0000-1000-8000-00805f9b34fb';
+const CSCM = '00002a5b-0000-1000-8000-00805f9b34fb';
+const HRS = '0000180d-0000-1000-8000-00805f9b34fb';
+const HRM = '00002a37-0000-1000-8000-00805f9b34fb';
 
 const sessions = {
   s1_mar: { name: 'S1 Martes – Tempo 3×10', steps: [
-    { name: 'Calentamiento', duration: 600, target: 80 },
-    { name: 'Tempo 1', duration: 600, target: 105 },
-    { name: 'Recuperación', duration: 300, target: 75 },
-    { name: 'Tempo 2', duration: 600, target: 105 },
-    { name: 'Recuperación', duration: 300, target: 75 },
-    { name: 'Tempo 3', duration: 600, target: 105 },
-    { name: 'Enfriamiento', duration: 600, target: 70 }
+    {n:'Calentamiento',d:600,t:80},{n:'Tempo 1',d:600,t:105},{n:'Recup',d:300,t:75},
+    {n:'Tempo 2',d:600,t:105},{n:'Recup',d:300,t:75},{n:'Tempo 3',d:600,t:105},{n:'Enfriamiento',d:600,t:70}
   ]},
-  s1_mie: { name: 'S1 Miércoles – Sweet Spot 4×8', steps: [
-    { name: 'Calentamiento', duration: 600, target: 80 },
-    { name: 'SS 1', duration: 480, target: 112 },
-    { name: 'Recuperación', duration: 240, target: 75 },
-    { name: 'SS 2', duration: 480, target: 112 },
-    { name: 'Recuperación', duration: 240, target: 75 },
-    { name: 'SS 3', duration: 480, target: 112 },
-    { name: 'Recuperación', duration: 240, target: 75 },
-    { name: 'SS 4', duration: 480, target: 112 },
-    { name: 'Enfriamiento', duration: 600, target: 70 }
+  s1_mie: { name: 'S1 Miércoles – SS 4×8', steps: [
+    {n:'Calentamiento',d:600,t:80},
+    {n:'SS1',d:480,t:112},{n:'Recup',d:240,t:75},{n:'SS2',d:480,t:112},{n:'Recup',d:240,t:75},
+    {n:'SS3',d:480,t:112},{n:'Recup',d:240,t:75},{n:'SS4',d:480,t:112},{n:'Enfriamiento',d:600,t:70}
   ]},
-  s1_vie: { name: 'S1 Viernes – Intervalos 6×3', steps: [
-    { name: 'Calentamiento', duration: 600, target: 80 },
-    { name: 'Int 1', duration: 180, target: 124 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'Int 2', duration: 180, target: 124 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'Int 3', duration: 180, target: 124 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'Int 4', duration: 180, target: 124 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'Int 5', duration: 180, target: 124 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'Int 6', duration: 180, target: 124 },
-    { name: 'Enfriamiento', duration: 600, target: 70 }
+  s1_vie: { name: 'S1 Viernes – 6×3', steps: [
+    {n:'Calentamiento',d:600,t:80},
+    {n:'I1',d:180,t:124},{n:'R',d:180,t:75},{n:'I2',d:180,t:124},{n:'R',d:180,t:75},
+    {n:'I3',d:180,t:124},{n:'R',d:180,t:75},{n:'I4',d:180,t:124},{n:'R',d:180,t:75},
+    {n:'I5',d:180,t:124},{n:'R',d:180,t:75},{n:'I6',d:180,t:124},{n:'Enfriamiento',d:600,t:70}
   ]},
-  s2_mar: { name: 'S2 Martes – Sweet Spot 4×8', steps: [
-    { name: 'Calentamiento', duration: 600, target: 80 },
-    { name: 'SS 1', duration: 480, target: 113 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'SS 2', duration: 480, target: 113 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'SS 3', duration: 480, target: 113 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'SS 4', duration: 480, target: 113 },
-    { name: 'Enfriamiento', duration: 600, target: 70 }
+  s2_mar: { name: 'S2 Martes – SS 4×8', steps: [
+    {n:'Calentamiento',d:600,t:80},
+    {n:'SS1',d:480,t:113},{n:'R',d:180,t:75},{n:'SS2',d:480,t:113},{n:'R',d:180,t:75},
+    {n:'SS3',d:480,t:113},{n:'R',d:180,t:75},{n:'SS4',d:480,t:113},{n:'Enfriamiento',d:600,t:70}
   ]},
   s2_mie: { name: 'S2 Miércoles – Tempo 3×12', steps: [
-    { name: 'Calentamiento', duration: 600, target: 80 },
-    { name: 'Tempo 1', duration: 720, target: 105 }, { name: 'Recuperación', duration: 240, target: 75 },
-    { name: 'Tempo 2', duration: 720, target: 105 }, { name: 'Recuperación', duration: 240, target: 75 },
-    { name: 'Tempo 3', duration: 720, target: 105 },
-    { name: 'Enfriamiento', duration: 600, target: 70 }
+    {n:'Calentamiento',d:600,t:80},
+    {n:'T1',d:720,t:105},{n:'R',d:240,t:75},{n:'T2',d:720,t:105},{n:'R',d:240,t:75},
+    {n:'T3',d:720,t:105},{n:'Enfriamiento',d:600,t:70}
   ]},
-  s2_vie: { name: 'S2 Viernes – Intervalos 5×4', steps: [
-    { name: 'Calentamiento', duration: 600, target: 80 },
-    { name: 'Int 1', duration: 240, target: 126 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'Int 2', duration: 240, target: 126 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'Int 3', duration: 240, target: 126 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'Int 4', duration: 240, target: 126 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'Int 5', duration: 240, target: 126 },
-    { name: 'Enfriamiento', duration: 600, target: 70 }
+  s2_vie: { name: 'S2 Viernes – 5×4', steps: [
+    {n:'Calentamiento',d:600,t:80},
+    {n:'I1',d:240,t:126},{n:'R',d:180,t:75},{n:'I2',d:240,t:126},{n:'R',d:180,t:75},
+    {n:'I3',d:240,t:126},{n:'R',d:180,t:75},{n:'I4',d:240,t:126},{n:'R',d:180,t:75},
+    {n:'I5',d:240,t:126},{n:'Enfriamiento',d:600,t:70}
   ]},
-  s3_mar: { name: 'S3 Martes – Sweet Spot 4×10', steps: [
-    { name: 'Calentamiento', duration: 600, target: 80 },
-    { name: 'SS 1', duration: 600, target: 113 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'SS 2', duration: 600, target: 113 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'SS 3', duration: 600, target: 113 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'SS 4', duration: 600, target: 113 },
-    { name: 'Enfriamiento', duration: 600, target: 70 }
+  s3_mar: { name: 'S3 Martes – SS 4×10', steps: [
+    {n:'Calentamiento',d:600,t:80},
+    {n:'SS1',d:600,t:113},{n:'R',d:180,t:75},{n:'SS2',d:600,t:113},{n:'R',d:180,t:75},
+    {n:'SS3',d:600,t:113},{n:'R',d:180,t:75},{n:'SS4',d:600,t:113},{n:'Enfriamiento',d:600,t:70}
   ]},
   s3_mie: { name: 'S3 Miércoles – Tempo 2×15', steps: [
-    { name: 'Calentamiento', duration: 600, target: 80 },
-    { name: 'Tempo 1', duration: 900, target: 105 }, { name: 'Recuperación', duration: 300, target: 75 },
-    { name: 'Tempo 2', duration: 900, target: 105 },
-    { name: 'Enfriamiento', duration: 600, target: 70 }
+    {n:'Calentamiento',d:600,t:80},
+    {n:'T1',d:900,t:105},{n:'R',d:300,t:75},{n:'T2',d:900,t:105},{n:'Enfriamiento',d:600,t:70}
   ]},
-  s3_vie: { name: 'S3 Viernes – Intervalos 6×3', steps: [
-    { name: 'Calentamiento', duration: 600, target: 80 },
-    { name: 'Int 1', duration: 180, target: 128 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'Int 2', duration: 180, target: 128 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'Int 3', duration: 180, target: 128 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'Int 4', duration: 180, target: 128 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'Int 5', duration: 180, target: 128 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'Int 6', duration: 180, target: 128 },
-    { name: 'Enfriamiento', duration: 600, target: 70 }
+  s3_vie: { name: 'S3 Viernes – 6×3', steps: [
+    {n:'Calentamiento',d:600,t:80},
+    {n:'I1',d:180,t:128},{n:'R',d:180,t:75},{n:'I2',d:180,t:128},{n:'R',d:180,t:75},
+    {n:'I3',d:180,t:128},{n:'R',d:180,t:75},{n:'I4',d:180,t:128},{n:'R',d:180,t:75},
+    {n:'I5',d:180,t:128},{n:'R',d:180,t:75},{n:'I6',d:180,t:128},{n:'Enfriamiento',d:600,t:70}
   ]},
-  s4_mar: { name: 'S4 Martes – Sweet Spot 5×8', steps: [
-    { name: 'Calentamiento', duration: 600, target: 80 },
-    { name: 'SS 1', duration: 480, target: 114 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'SS 2', duration: 480, target: 114 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'SS 3', duration: 480, target: 114 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'SS 4', duration: 480, target: 114 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'SS 5', duration: 480, target: 114 },
-    { name: 'Enfriamiento', duration: 600, target: 70 }
+  s4_mar: { name: 'S4 Martes – SS 5×8', steps: [
+    {n:'Calentamiento',d:600,t:80},
+    {n:'SS1',d:480,t:114},{n:'R',d:180,t:75},{n:'SS2',d:480,t:114},{n:'R',d:180,t:75},
+    {n:'SS3',d:480,t:114},{n:'R',d:180,t:75},{n:'SS4',d:480,t:114},{n:'R',d:180,t:75},
+    {n:'SS5',d:480,t:114},{n:'Enfriamiento',d:600,t:70}
   ]},
   s4_mie: { name: 'S4 Miércoles – Tempo 3×12', steps: [
-    { name: 'Calentamiento', duration: 600, target: 80 },
-    { name: 'Tempo 1', duration: 720, target: 107 }, { name: 'Recuperación', duration: 240, target: 75 },
-    { name: 'Tempo 2', duration: 720, target: 107 }, { name: 'Recuperación', duration: 240, target: 75 },
-    { name: 'Tempo 3', duration: 720, target: 107 },
-    { name: 'Enfriamiento', duration: 600, target: 70 }
+    {n:'Calentamiento',d:600,t:80},
+    {n:'T1',d:720,t:107},{n:'R',d:240,t:75},{n:'T2',d:720,t:107},{n:'R',d:240,t:75},
+    {n:'T3',d:720,t:107},{n:'Enfriamiento',d:600,t:70}
   ]},
-  s4_vie: { name: 'S4 Viernes – Intervalos 5×4', steps: [
-    { name: 'Calentamiento', duration: 600, target: 80 },
-    { name: 'Int 1', duration: 240, target: 129 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'Int 2', duration: 240, target: 129 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'Int 3', duration: 240, target: 129 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'Int 4', duration: 240, target: 129 }, { name: 'Recuperación', duration: 180, target: 75 },
-    { name: 'Int 5', duration: 240, target: 129 },
-    { name: 'Enfriamiento', duration: 600, target: 70 }
+  s4_vie: { name: 'S4 Viernes – 5×4', steps: [
+    {n:'Calentamiento',d:600,t:80},
+    {n:'I1',d:240,t:129},{n:'R',d:180,t:75},{n:'I2',d:240,t:129},{n:'R',d:180,t:75},
+    {n:'I3',d:240,t:129},{n:'R',d:180,t:75},{n:'I4',d:240,t:129},{n:'R',d:180,t:75},
+    {n:'I5',d:240,t:129},{n:'Enfriamiento',d:600,t:70}
   ]}
 };
 
-let currentSession = null;
-let workout = [];
-let currentIndex = -1;
-let remaining = 0;
-let timerInterval = null;
-let lastCrankEventTime = 0;
-let lastCrankRevs = 0;
-let cadence = 0;
-let powerSum = 0;
-let powerCount = 0;
+let workout = [], currentIndex = -1, remaining = 0, timerInterval = null;
+let power = 0, powerSum = 0, powerCount = 0;
+let powerHistory = [], targetHistory = [];
+const MAX_POINTS = 240;
 let audioCtx;
 
-const sessionSelect = document.getElementById('sessionSelect');
-const connectBtn = document.getElementById('connectBtn');
-const connectHRBtn = document.getElementById('connectHRBtn');
-const hrEl = document.getElementById('hr');
-const canvas = document.getElementById('chart');
-const ctx = canvas.getContext('2d');
+const $ = id => document.getElementById(id);
+const statusEl = $('status'), powerEl = $('power'), cadenceEl = $('cadence'), hrEl = $('hr');
+const targetEl = $('target'), timerEl = $('timer'), avgPowerEl = $('avgPower');
+const intervalsEl = $('intervals'), workoutTitle = $('workoutTitle'), logEl = $('log');
+const canvas = $('chart'), ctx = canvas.getContext('2d');
+const sessionSelect = $('sessionSelect');
+const connectPowerBtn = $('connectPowerBtn');
+const connectCadenceBtn = $('connectCadenceBtn');
+const connectHRBtn = $('connectHRBtn');
+const startBtn = $('startBtn');
 
-let powerHistory = [];
-let targetHistory = [];
-const MAX_POINTS = 300;
-const startBtn = document.getElementById('startBtn');
-const statusEl = document.getElementById('status');
-const powerEl = document.getElementById('power');
-const cadenceEl = document.getElementById('cadence');
-const targetEl = document.getElementById('target');
-const timerEl = document.getElementById('timer');
-const avgPowerEl = document.getElementById('avgPower');
-const intervalsEl = document.getElementById('intervals');
-const workoutTitle = document.getElementById('workoutTitle');
-const logEl = document.getElementById('log');
-
-function log(msg) {
-  const t = new Date().toLocaleTimeString();
-  logEl.innerHTML += `[${t}] ${msg}<br>`;
+function log(m) {
+  logEl.innerHTML += `[${new Date().toLocaleTimeString()}] ${m}<br>`;
   logEl.scrollTop = logEl.scrollHeight;
 }
 
 function drawChart() {
-  const w = canvas.width;
-  const h = canvas.height;
+  const w = canvas.width, h = canvas.height;
   ctx.clearRect(0, 0, w, h);
   ctx.strokeStyle = '#333';
   ctx.beginPath();
-  for (let y = 0; y <= h; y += 40) {
-    ctx.moveTo(0, y);
-    ctx.lineTo(w, y);
-  }
+  for (let y = 0; y < h; y += 36) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
   ctx.stroke();
-
   if (powerHistory.length < 2) return;
-
-  const maxP = Math.max(150, ...powerHistory, ...targetHistory);
-  const stepX = w / (MAX_POINTS - 1);
-
-  // Target line
+  const maxP = Math.max(160, ...powerHistory, ...targetHistory);
+  const sx = w / (MAX_POINTS - 1);
+  ctx.lineWidth = 2;
   ctx.strokeStyle = '#fa0';
-  ctx.lineWidth = 2;
   ctx.beginPath();
-  targetHistory.forEach((t, i) => {
-    const x = i * stepX;
-    const y = h - (t / maxP) * (h - 20);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+  targetHistory.forEach((v, i) => {
+    const x = i * sx, y = h - (v / maxP) * (h - 16);
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
   });
   ctx.stroke();
-
-  // Power line
   ctx.strokeStyle = '#0f0';
-  ctx.lineWidth = 2;
   ctx.beginPath();
-  powerHistory.forEach((p, i) => {
-    const x = i * stepX;
-    const y = h - (p / maxP) * (h - 20);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+  powerHistory.forEach((v, i) => {
+    const x = i * sx, y = h - (v / maxP) * (h - 16);
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
   });
   ctx.stroke();
 }
-  const t = new Date().toLocaleTimeString();
-  logEl.innerHTML += `[${t}] ${msg}<br>`;
-  logEl.scrollTop = logEl.scrollHeight;
-}
-
-sessionSelect.onchange = () => {
-  const key = sessionSelect.value;
-  currentSession = sessions[key];
-  workout = currentSession.steps;
-  workoutTitle.textContent = currentSession.name;
-  renderWorkout();
-  if (timerInterval) {
-    clearInterval(timerInterval);
-    timerInterval = null;
-    startBtn.disabled = false;
-  }
-  currentIndex = -1;
-  targetEl.textContent = '--';
-  timerEl.textContent = '--:--';
-  powerSum = 0;
-  powerCount = 0;
-  avgPowerEl.textContent = '--';
-};
 
 function renderWorkout() {
   intervalsEl.innerHTML = '';
-  if (!workout.length) return;
-  workout.forEach((step, i) => {
-    const div = document.createElement('div');
-    div.className = 'interval';
-    div.id = 'step-' + i;
-    const mins = Math.floor(step.duration / 60);
-    div.textContent = `${step.name} — ${mins} min @ ${step.target} W`;
-    intervalsEl.appendChild(div);
+  workout.forEach((s, i) => {
+    const d = document.createElement('div');
+    d.className = 'interval';
+    d.id = 'step-' + i;
+    d.textContent = `${s.n} — ${Math.floor(s.d/60)} min @ ${s.t} W`;
+    intervalsEl.appendChild(d);
   });
 }
 
+sessionSelect.onchange = () => {
+  const s = sessions[sessionSelect.value];
+  workout = s.steps;
+  workoutTitle.textContent = s.name;
+  renderWorkout();
+  if (timerInterval) { clearInterval(timerInterval); timerInterval = null; startBtn.disabled = false; }
+  currentIndex = -1; targetEl.textContent = '--'; timerEl.textContent = '--:--';
+  powerSum = powerCount = 0; avgPowerEl.textContent = '--';
+  powerHistory = []; targetHistory = []; drawChart();
+};
 sessionSelect.onchange();
+
+function playBeep() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.connect(g); g.connect(audioCtx.destination);
+    o.frequency.value = 880;
+    g.gain.setValueAtTime(0.25, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+    o.start(); o.stop(audioCtx.currentTime + 0.25);
+  } catch(e) {}
+}
+
+connectPowerBtn.onclick = async () => {
+  try {
+    statusEl.textContent = 'Buscando power meter...';
+    log('Buscando power meter');
+    const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [CPS] });
+    log('Seleccionado: ' + (dev.name || dev.id));
+    const server = await dev.gatt.connect();
+    const service = await server.getPrimaryService(CPS);
+    const char = await service.getCharacteristic(CPM);
+    await char.startNotifications();
+    char.addEventListener('characteristicvaluechanged', ev => {
+      const v = ev.target.value;
+      power = v.getInt16(2, true);
+      powerEl.textContent = power;
+      if (timerInterval) {
+        powerHistory.push(power);
+        const tgt = (currentIndex >= 0 && workout[currentIndex]) ? workout[currentIndex].t : 0;
+        targetHistory.push(tgt);
+        if (powerHistory.length > MAX_POINTS) { powerHistory.shift(); targetHistory.shift(); }
+        drawChart();
+        if (power > 0) { powerSum += power; powerCount++; avgPowerEl.textContent = Math.round(powerSum / powerCount); }
+      }
+    });
+    statusEl.textContent = 'Power conectado: ' + (dev.name || 'OK');
+    log('Power meter conectado');
+    connectPowerBtn.disabled = true;
+    startBtn.disabled = false;
+  } catch (e) {
+    statusEl.textContent = 'Error power: ' + e.message;
+    log('Error power: ' + e.message);
+  }
+};
+
+connectCadenceBtn.onclick = async () => {
+  try {
+    statusEl.textContent = 'Buscando cadencia...';
+    log('Buscando sensor de cadencia');
+    const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [CSC] });
+    log('Cadencia: ' + (dev.name || dev.id));
+    const server = await dev.gatt.connect();
+    const service = await server.getPrimaryService(CSC);
+    const char = await service.getCharacteristic(CSCM);
+    await char.startNotifications();
+    let lastT = 0, lastR = 0;
+    char.addEventListener('characteristicvaluechanged', ev => {
+      const v = ev.target.value;
+      if (v.getUint8(0) & 0x02) {
+        const revs = v.getUint16(1, true);
+        const time = v.getUint16(3, true);
+        if (lastT && time !== lastT) {
+          let dt = time - lastT; if (dt < 0) dt += 65536;
+          const dr = revs - lastR;
+          if (dr > 0 && dt > 0) {
+            const rpm = Math.round(dr * 1024 * 60 / dt);
+            if (rpm > 0 && rpm < 220) cadenceEl.textContent = rpm;
+          }
+        }
+        lastR = revs; lastT = time;
+      }
+    });
+    statusEl.textContent = 'Cadencia conectada';
+    log('Cadencia OK');
+    connectCadenceBtn.disabled = true;
+  } catch (e) {
+    statusEl.textContent = 'Error cadencia: ' + e.message;
+    log('Error cadencia: ' + e.message);
+  }
+};
 
 connectHRBtn.onclick = async () => {
   try {
-    statusEl.textContent = 'Buscando sensor de FC...';
-    log('Buscando sensor de frecuencia cardíaca...');
-    const device = await navigator.bluetooth.requestDevice({
-      acceptAllDevices: true,
-      optionalServices: [HR_UUID]
-    });
-    log('Sensor FC seleccionado: ' + (device.name || 'Sin nombre'));
-    const server = await device.gatt.connect();
-    const service = await server.getPrimaryService(HR_UUID);
-    const characteristic = await service.getCharacteristic(HR_MEASUREMENT_UUID);
-    await characteristic.startNotifications();
-    characteristic.addEventListener('characteristicvaluechanged', (event) => {
-      const value = event.target.value;
-      const flags = value.getUint8(0);
-      let hr = 0;
-      if (flags & 0x01) {
-        hr = value.getUint16(1, true);
-      } else {
-        hr = value.getUint8(1);
-      }
+    statusEl.textContent = 'Buscando FC...';
+    log('Buscando sensor de FC');
+    const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [HRS] });
+    log('FC: ' + (dev.name || dev.id));
+    const server = await dev.gatt.connect();
+    const service = await server.getPrimaryService(HRS);
+    const char = await service.getCharacteristic(HRM);
+    await char.startNotifications();
+    char.addEventListener('characteristicvaluechanged', ev => {
+      const v = ev.target.value;
+      const flags = v.getUint8(0);
+      const hr = (flags & 1) ? v.getUint16(1, true) : v.getUint8(1);
       if (hr > 30 && hr < 220) hrEl.textContent = hr;
     });
-    statusEl.textContent = 'FC conectada: ' + (device.name || 'sensor');
-    log('Sensor de FC conectado');
+    statusEl.textContent = 'FC conectada';
+    log('FC OK');
     connectHRBtn.disabled = true;
-  } catch (err) {
-    statusEl.textContent = 'Error FC: ' + err.message;
-    log('Error FC: ' + err.message);
-  }
-};
-
-connectBtn.onclick = async () => {
-  try {
-    statusEl.textContent = 'Buscando dispositivos... (acepta el permiso)';
-    log('Iniciando búsqueda Bluetooth...');
-    const device = await navigator.bluetooth.requestDevice({
-      acceptAllDevices: true,
-      optionalServices: [CPS_UUID, 'battery_service', 'device_information']
-    });
-    log('Dispositivo seleccionado: ' + (device.name || 'Sin nombre') + ' (' + device.id + ')');
-    statusEl.textContent = 'Conectando a ' + (device.name || 'dispositivo') + '...';
-    const server = await device.gatt.connect();
-    log('GATT conectado');
-
-    let characteristic = null;
-    try {
-      const service = await server.getPrimaryService(CPS_UUID);
-      characteristic = await service.getCharacteristic(CPM_UUID);
-      log('Servicio de potencia encontrado');
-    } catch (e) {
-      log('No se encontró el servicio estándar de potencia.');
-      statusEl.textContent = 'No se detectó medidor de potencia';
-      return;
-    }
-
-    await characteristic.startNotifications();
-    characteristic.addEventListener('characteristicvaluechanged', (event) => {
-      const value = event.target.value;
-      power = value.getInt16(2, true);
-      powerEl.textContent = power;
-
-      // Record for chart
-      if (timerInterval) {
-        powerHistory.push(power);
-        const currentTarget = (currentIndex >= 0 && workout[currentIndex]) ? workout[currentIndex].target : 0;
-        targetHistory.push(currentTarget);
-        if (powerHistory.length > MAX_POINTS) {
-          powerHistory.shift();
-          targetHistory.shift();
-        }
-        drawChart();
-      }
-
-      if (timerInterval && power > 0) {
-        powerSum += power;
-        powerCount++;
-        avgPowerEl.textContent = Math.round(powerSum / powerCount);
-      }
-    });
-    statusEl.textContent = 'Conectado: ' + (device.name || 'Power Meter');
-    log('Notificaciones de potencia activadas');
-    connectBtn.disabled = true;
-    startBtn.disabled = false;
-  } catch (err) {
-    statusEl.textContent = 'Error: ' + err.message;
-    log('Error: ' + err.message);
-  }
-};
-  try {
-    statusEl.textContent = 'Buscando sensor de cadencia...';
-    log('Buscando sensor de cadencia...');
-    const device = await navigator.bluetooth.requestDevice({
-      acceptAllDevices: true,
-      optionalServices: [CSC_UUID]
-    });
-    log('Sensor seleccionado: ' + (device.name || 'Sin nombre'));
-    const server = await device.gatt.connect();
-    const service = await server.getPrimaryService(CSC_UUID);
-    const characteristic = await service.getCharacteristic(CSC_MEASUREMENT_UUID);
-    await characteristic.startNotifications();
-
-    let lastCrankEventTime = 0;
-    let lastCrankRevs = 0;
-
-    characteristic.addEventListener('characteristicvaluechanged', (event) => {
-      const value = event.target.value;
-      const flags = value.getUint8(0);
-      // Bit 1 = Crank Revolution Data Present
-      if (flags & 0x02) {
-        const crankRevs = value.getUint16(1, true);
-        const crankEventTime = value.getUint16(3, true); // 1/1024 s
-
-        if (lastCrankEventTime > 0 && crankEventTime !== lastCrankEventTime) {
-          let timeDiff = crankEventTime - lastCrankEventTime;
-          if (timeDiff < 0) timeDiff += 65536;
-          const revsDiff = crankRevs - lastCrankRevs;
-          if (revsDiff > 0 && timeDiff > 0) {
-            const rpm = Math.round((revsDiff * 1024 * 60) / timeDiff);
-            if (rpm > 0 && rpm < 220) {
-              cadenceEl.textContent = rpm;
-            }
-          }
-        }
-        lastCrankRevs = crankRevs;
-        lastCrankEventTime = crankEventTime;
-      }
-    });
-    statusEl.textContent = 'Cadencia conectada: ' + (device.name || 'sensor');
-    log('Sensor de cadencia conectado');
-    connectCadenceBtn.disabled = true;
-  } catch (err) {
-    statusEl.textContent = 'Error cadencia: ' + err.message;
-    log('Error cadencia: ' + err.message);
-  }
-};
-  try {
-    statusEl.textContent = 'Buscando dispositivos... (acepta el permiso)';
-    log('Iniciando búsqueda Bluetooth...');
-    // Accept all devices so the user can pick the ThinkRider
-    const device = await navigator.bluetooth.requestDevice({
-      acceptAllDevices: true,
-      optionalServices: [CPS_UUID, 'battery_service', 'device_information']
-    });
-    log('Dispositivo seleccionado: ' + (device.name || 'Sin nombre') + ' (' + device.id + ')');
-    statusEl.textContent = 'Conectando a ' + (device.name || 'dispositivo') + '...';
-    const server = await device.gatt.connect();
-    log('GATT conectado');
-
-    // Try to find Cycling Power Service
-    let characteristic = null;
-    try {
-      const service = await server.getPrimaryService(CPS_UUID);
-      characteristic = await service.getCharacteristic(CPM_UUID);
-      log('Servicio de potencia encontrado');
-    } catch (e) {
-      log('No se encontró el servicio estándar de potencia. Intentando listar servicios...');
-      const services = await server.getPrimaryServices();
-      for (const s of services) {
-        log('Servicio: ' + s.uuid);
-      }
-      statusEl.textContent = 'Conectado, pero no se detectó medidor de potencia estándar';
-      return;
-    }
-
-    await characteristic.startNotifications();
-    characteristic.addEventListener('characteristicvaluechanged', (event) => {
-      const value = event.target.value;
-      const flags = value.getUint16(0, true);
-      power = value.getInt16(2, true);
-      powerEl.textContent = power;
-
-      // Cadence from crank revolution data (if present)
-      // Flag bit 5 (0x0020) = Crank Revolution Data Present
-      if (flags & 0x0020) {
-        let offset = 4;
-        // Skip pedal power balance if present (bit 0)
-        if (flags & 0x0001) offset += 1;
-        // Skip accumulated torque if present (bit 2)
-        if (flags & 0x0004) offset += 2;
-        // Skip wheel revolution data if present (bit 4)
-        if (flags & 0x0010) offset += 6;
-
-        if (value.byteLength >= offset + 4) {
-          const crankRevs = value.getUint16(offset, true);
-          const crankEventTime = value.getUint16(offset + 2, true); // in 1/1024 s
-
-          if (lastCrankEventTime > 0 && crankEventTime !== lastCrankEventTime) {
-            let timeDiff = crankEventTime - lastCrankEventTime;
-            if (timeDiff < 0) timeDiff += 65536; // rollover
-            const revsDiff = crankRevs - lastCrankRevs;
-            if (revsDiff > 0 && timeDiff > 0) {
-              cadence = Math.round((revsDiff * 1024 * 60) / timeDiff);
-              if (cadence > 0 && cadence < 200) {
-                cadenceEl.textContent = cadence;
-              }
-            }
-          }
-          lastCrankRevs = crankRevs;
-          lastCrankEventTime = crankEventTime;
-        }
-      }
-
-      if (timerInterval && power > 0) {
-        powerSum += power;
-        powerCount++;
-        avgPowerEl.textContent = Math.round(powerSum / powerCount);
-      }
-    });
-    statusEl.textContent = 'Conectado: ' + (device.name || 'Power Meter');
-    log('Notificaciones de potencia activadas');
-    connectBtn.disabled = true;
-    startBtn.disabled = false;
-  } catch (err) {
-    statusEl.textContent = 'Error: ' + err.message;
-    log('Error: ' + err.message);
+  } catch (e) {
+    statusEl.textContent = 'Error FC: ' + e.message;
+    log('Error FC: ' + e.message);
   }
 };
 
 startBtn.onclick = () => {
   if (!workout.length || timerInterval) return;
-  powerSum = 0;
-  powerCount = 0;
-  avgPowerEl.textContent = '--';
-  currentIndex = 0;
-  remaining = workout[0].duration;
+  powerSum = powerCount = 0; avgPowerEl.textContent = '--';
+  powerHistory = []; targetHistory = [];
+  currentIndex = 0; remaining = workout[0].d;
   updateStep();
-  timerInterval = setInterval(tick, 1000);
+  timerInterval = setInterval(() => {
+    remaining--;
+    if (remaining <= 0) {
+      currentIndex++;
+      if (currentIndex >= workout.length) {
+        clearInterval(timerInterval); timerInterval = null;
+        targetEl.textContent = 'FIN'; timerEl.textContent = '00:00';
+        statusEl.textContent = 'Terminado'; startBtn.disabled = false;
+        log('Fin del entrenamiento'); return;
+      }
+      remaining = workout[currentIndex].d;
+      updateStep();
+    }
+    const m = Math.floor(remaining / 60), s = remaining % 60;
+    timerEl.textContent = m + ':' + String(s).padStart(2, '0');
+  }, 1000);
   startBtn.disabled = true;
   log('Entrenamiento iniciado');
 };
 
-function tick() {
-  remaining--;
-  if (remaining <= 0) {
-    currentIndex++;
-    if (currentIndex >= workout.length) {
-      clearInterval(timerInterval);
-      timerInterval = null;
-      targetEl.textContent = 'FIN';
-      timerEl.textContent = '00:00';
-      statusEl.textContent = 'Entrenamiento terminado';
-      startBtn.disabled = false;
-      log('Entrenamiento finalizado');
-      return;
-    }
-    remaining = workout[currentIndex].duration;
-    updateStep();
-  }
-  const m = Math.floor(remaining / 60);
-  const s = remaining % 60;
-  timerEl.textContent = `${m}:${s.toString().padStart(2,'0')}`;
-}
-
-function playBeep() {
-  try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.frequency.value = 880;
-    gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.3);
-  } catch (e) {}
-}
-
 function updateStep() {
   playBeep();
   const step = workout[currentIndex];
-  targetEl.textContent = step.target;
+  targetEl.textContent = step.t;
   document.querySelectorAll('.interval').forEach((el, i) => {
-    el.classList.remove('active', 'past');
-    if (i < currentIndex) el.classList.add('past');
-    if (i === currentIndex) el.classList.add('active');
+    el.classList.toggle('active', i === currentIndex);
+    el.classList.toggle('past', i < currentIndex);
   });
 }
 </script>
