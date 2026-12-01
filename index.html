@@ -5,119 +5,146 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rodillo de Rolo</title>
 <style>
-  body { font-family: system-ui, sans-serif; background: #0d0d0d; color: #eee; margin: 0; padding: 14px; text-align: center; }
-  h1 { font-size: 1.35rem; margin: 6px 0 2px; }
-  #status { margin: 4px 0 10px; color: #888; min-height: 1.1em; font-size: 0.95rem; }
+  :root { --gap: clamp(6px, 1vw, 14px); }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; background: #0d0d0d; color: #eee; margin: 0; padding: var(--gap) calc(var(--gap) * 1.5); text-align: center; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); flex-wrap: wrap; }
+  h1 { font-size: clamp(1.1rem, 1.6vw, 1.6rem); margin: 0; }
+  #status { color: #888; font-size: clamp(0.85rem, 1.1vw, 1.1rem); }
   #status.warn { color: #e74c3c; }
-  button, select { background: #0066cc; color: white; border: none; padding: 9px 16px; font-size: 0.95rem; border-radius: 8px; cursor: pointer; margin: 4px; }
+  #planInfo { flex: 1; min-width: 260px; background: #1a1a1a; border-radius: 10px; padding: 6px 12px; font-size: clamp(0.78rem, 0.95vw, 1rem); color: #ccc; text-align: left; line-height: 1.35; }
+  #planInfo b { color: #fff; }
+  #planInfo .day { color: #f39c12; font-weight: 600; }
+  .controls { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 6px; margin: var(--gap) 0 0; }
+  body.running #setup { display: none; }
+  button, select { background: #0066cc; color: white; border: none; padding: 9px 16px; font-size: clamp(0.9rem, 1.05vw, 1.1rem); border-radius: 8px; cursor: pointer; }
   button:disabled { background: #333; color: #777; cursor: not-allowed; }
   button.pause { background: #e67e22; }
   button.stop { background: #c0392b; }
   button.secondary { background: #444; }
-  button.ok { background: #1e7e46; }
+  .run button { padding: 10px 26px; font-weight: 600; }
   select { background: #222; max-width: 100%; }
   select:disabled { opacity: 0.5; }
-  .power-display { display: flex; justify-content: center; align-items: center; gap: 24px; margin: 8px 0 12px; flex-wrap: wrap; }
-  .power-box { background: #1a1a1a; border-radius: 14px; padding: 12px 22px; min-width: 150px; }
-  .power-box .value { font-size: 4.8rem; font-weight: 700; line-height: 1; }
-  .power-box .label { font-size: 0.85rem; color: #aaa; margin-top: 2px; }
-  .power-box.target .value { color: #f39c12; }
-  .power-box.actual .value { color: #2ecc71; }
-  .power-box.actual.over .value { color: #e74c3c; }
-  .power-box.actual.under .value { color: #3498db; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; max-width: 860px; margin: 10px auto; }
-  .card { background: #1a1a1a; padding: 10px; border-radius: 10px; }
-  .card .big { font-size: 1.9rem; font-weight: bold; }
-  .card .label { font-size: 0.75rem; color: #888; }
-  #structure { max-width: 700px; margin: 10px auto; background: #1a1a1a; border-radius: 10px; padding: 8px; }
-  #structureBar { display: flex; height: 28px; border-radius: 6px; overflow: hidden; background: #333; }
+  .ftp { color: #ccc; font-size: clamp(0.9rem, 1.05vw, 1.1rem); }
+  .ftp input { width: 70px; background: #222; color: #fff; border: 1px solid #444; border-radius: 8px; padding: 8px; font-size: 1rem; text-align: center; }
+
+  /* ---- datos del entreno ---- */
+  .hero { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap); margin-top: var(--gap); }
+  .hero .box { background: #1a1a1a; border-radius: 14px; padding: clamp(6px, 1vh, 14px) 10px; min-width: 0; }
+  .hero .value { font-size: clamp(3rem, min(9vw, 15vh), 11rem); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .hero .label { font-size: clamp(0.75rem, 1vw, 1.05rem); color: #aaa; margin-top: 4px; letter-spacing: 0.05em; }
+  .hero .sub { font-size: clamp(0.85rem, 1.25vw, 1.4rem); color: #ddd; margin-top: 2px; min-height: 1.2em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .box.target .value { color: #f39c12; }
+  .box.actual .value { color: #2ecc71; }
+  .box.actual.over .value { color: #e74c3c; }
+  .box.actual.under .value { color: #3498db; }
+  .box.clock .value { color: #fff; }
+  .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--gap); margin-top: var(--gap); }
+  .card { background: #1a1a1a; padding: clamp(4px, 0.8vh, 10px) 6px; border-radius: 10px; min-width: 0; }
+  .card .big { font-size: clamp(1.4rem, min(2.8vw, 5.5vh), 3.4rem); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .card .label { font-size: clamp(0.65rem, 0.8vw, 0.9rem); color: #888; }
+  .chartwrap { margin-top: var(--gap); background: #1a1a1a; border-radius: 12px; padding: 6px; }
+  canvas { display: block; width: 100%; height: clamp(200px, 36vh, 620px); border-radius: 8px; }
+  #structureBar { display: flex; height: clamp(16px, 2.2vh, 26px); border-radius: 6px; overflow: hidden; background: #333; margin-top: 6px; }
   #structureBar .seg { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; color: #fff; font-weight: 600; }
-  #structureLabels { position: relative; height: 1.1em; font-size: 0.7rem; color: #aaa; margin-top: 4px; }
+  #structureLabels { position: relative; height: 1.1em; font-size: 0.7rem; color: #aaa; margin-top: 3px; }
   #structureLabels span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
   #structureLabels span:first-child { transform: none; }
   #structureLabels span:last-child:not(:first-child) { transform: translateX(-100%); }
-  #hrStats { font-size: 1.5rem; white-space: nowrap; }
-  #workout { background: #1a1a1a; padding: 10px; border-radius: 10px; margin: 12px auto; max-width: 700px; text-align: left; }
-  .interval { margin: 3px 0; padding: 5px 8px; border-radius: 5px; font-size: 0.9rem; }
+  .hint { font-size: 0.75rem; color: #666; margin-top: 4px; }
+  @media (max-width: 760px) {
+    .grid { grid-template-columns: repeat(4, 1fr); }
+    .hero .value { font-size: clamp(2rem, 11vw, 5rem); }
+    .hero .sub { font-size: 0.75rem; }
+    #hrStats { font-size: 1.2rem; }
+  }
+  body.running #startBtn { display: none; }
+
+  /* ---- secundario ---- */
+  details.after { max-width: 1100px; margin: calc(var(--gap) * 2) auto 0; background: #151515; border-radius: 10px; padding: 8px 12px; text-align: left; }
+  details.after summary { cursor: pointer; color: #aaa; font-size: 0.95rem; }
+  #workoutTitle { display: block; margin: 8px 0 4px; }
+  .interval { margin: 3px 0; padding: 4px 8px; border-radius: 5px; font-size: 0.9rem; }
   .active { background: #27ae60; color: white; font-weight: bold; }
   .past { opacity: 0.4; }
-  #log { background: #111; color: #6c6; font-family: monospace; font-size: 0.72rem; text-align: left; padding: 6px; border-radius: 8px; max-width: 700px; margin: 8px auto; height: 90px; overflow-y: auto; display: none; }
-  #log.show { display: block; }
-  canvas { background: #1a1a1a; border-radius: 10px; margin: 10px auto; display: block; width: 100%; max-width: 700px; }
-  .hint { font-size: 0.75rem; color: #666; margin-top: 4px; }
-  #planInfo { max-width: 700px; margin: 4px auto 8px; background: #1a1a1a; border-radius: 10px; padding: 8px 12px; font-size: 0.88rem; color: #ccc; text-align: left; line-height: 1.4; }
-  #planInfo b { color: #fff; }
-  #planInfo .day { color: #f39c12; font-weight: 600; }
-  .ftp-row { margin: 4px 0; font-size: 0.95rem; color: #ccc; }
-  .ftp-row input { width: 70px; background: #222; color: #fff; border: 1px solid #444; border-radius: 8px; padding: 8px; font-size: 1rem; text-align: center; }
   #weekend { margin-top: 8px; padding: 8px; background: #222; border-radius: 6px; font-size: 0.85rem; color: #bbb; }
   #weekend b { color: #eee; }
+  .exports { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  #log { background: #111; color: #6c6; font-family: monospace; font-size: 0.72rem; padding: 6px; border-radius: 8px; margin-top: 8px; height: 110px; overflow-y: auto; display: none; }
+  #log.show { display: block; }
 </style>
 </head>
 <body>
 
-<h1>Rodillo de Rolo</h1>
-<div id="status">Desconectado</div>
-
-<div id="planInfo"></div>
-<div class="ftp-row">
-  <label for="ftpInput">FTP</label>
-  <input id="ftpInput" type="number" min="50" max="500" step="1" inputmode="numeric"> W
-  <button id="ftpSaveBtn" class="secondary">Guardar FTP</button>
+<div class="topbar">
+  <div><h1>Rodillo de Rolo</h1><div id="status">Desconectado</div></div>
+  <div id="planInfo"></div>
 </div>
-<select id="sessionSelect"></select>
-<button id="todayBtn" class="secondary">Hoy</button>
-<br>
-<button id="connectPowerBtn">Conectar Potencia</button>
-<button id="connectHRBtn">Conectar FC</button>
-<br>
-<button id="startBtn" disabled title="Conecta primero el potenciómetro">Iniciar</button>
-<button id="pauseBtn" class="pause" disabled>Pausa</button>
-<button id="stopBtn" class="stop" disabled>Terminar</button>
-<br>
-<button id="summaryBtn" class="secondary" disabled>Resumen JPG</button>
-<button id="emailBtn" class="secondary" disabled>Enviar por correo</button>
-<button id="csvBtn" class="secondary" disabled>Exportar CSV</button>
-<button id="tcxBtn" class="secondary" disabled>Exportar TCX</button>
-<button id="toggleLogBtn" class="secondary">Mostrar log</button>
 
-<div class="power-display">
-  <div class="power-box actual" id="actualBox">
+<div class="controls" id="setup">
+  <select id="sessionSelect"></select>
+  <button id="todayBtn" class="secondary">Hoy</button>
+  <span class="ftp"><label for="ftpInput">FTP</label>
+    <input id="ftpInput" type="number" min="50" max="500" step="1" inputmode="numeric"> W</span>
+  <button id="ftpSaveBtn" class="secondary">Guardar FTP</button>
+  <button id="connectPowerBtn">Conectar Potencia</button>
+  <button id="connectHRBtn">Conectar FC</button>
+</div>
+<div class="controls run">
+  <button id="startBtn" disabled title="Conecta primero el potenciómetro">Iniciar</button>
+  <button id="pauseBtn" class="pause" disabled>Pausa</button>
+  <button id="stopBtn" class="stop" disabled>Terminar</button>
+</div>
+
+<div class="hero">
+  <div class="box actual" id="actualBox">
     <div class="value" id="power">--</div>
-    <div class="label">POTENCIA</div>
+    <div class="label">POTENCIA (W)</div>
+    <div class="sub" id="power3s">&nbsp;</div>
   </div>
-  <div class="power-box target">
+  <div class="box target">
     <div class="value" id="target">--</div>
-    <div class="label">OBJETIVO</div>
+    <div class="label">OBJETIVO (W)</div>
+    <div class="sub" id="stepName">&nbsp;</div>
+  </div>
+  <div class="box clock">
+    <div class="value" id="timer">--:--</div>
+    <div class="label">INTERVALO RESTANTE</div>
+    <div class="sub" id="nextInfo">&nbsp;</div>
   </div>
 </div>
 
 <div class="grid">
   <div class="card"><div class="label">FC</div><div class="big" id="hr">--</div><div class="label">bpm</div></div>
   <div class="card"><div class="label">FC MEDIA / MÁX</div><div class="big" id="hrStats">--</div><div class="label">bpm</div></div>
-  <div class="card"><div class="label">INTERVALO</div><div class="big" id="timer">--:--</div><div class="label">restante</div></div>
   <div class="card"><div class="label">TOTAL</div><div class="big" id="totalTime">0:00</div><div class="label">tiempo</div></div>
-  <div class="card"><div class="label">MEDIA</div><div class="big" id="avgPower">--</div><div class="label">W</div></div>
+  <div class="card"><div class="label">POT. MEDIA</div><div class="big" id="avgPower">--</div><div class="label">W</div></div>
   <div class="card"><div class="label">VEL. EST.</div><div class="big" id="speed">0.0</div><div class="label">km/h</div></div>
   <div class="card"><div class="label">VEL. MEDIA</div><div class="big" id="avgSpeed">0.0</div><div class="label">km/h</div></div>
   <div class="card"><div class="label">DIST. EST.</div><div class="big" id="distance">0.00</div><div class="label">km</div></div>
 </div>
 
-<div id="structure">
+<div class="chartwrap">
+  <canvas id="chart"></canvas>
   <div id="structureBar"></div>
   <div id="structureLabels"></div>
-  <div class="hint">Barra: verde = suave (&lt;76% FTP), azul = tempo, naranja = sweet spot/umbral, rojo = VO2máx.</div>
 </div>
+<div class="hint">Naranja = objetivo · verde = tu potencia · línea blanca = dónde vas · barra: verde suave, azul tempo, naranja sweet spot/umbral, rojo VO2máx</div>
 
-<canvas id="chart" width="700" height="180"></canvas>
-<div class="hint">Gráfico: naranja = objetivo planificado, verde = tu potencia, línea blanca = dónde vas.</div>
-
-<div id="workout">
+<details class="after" id="afterPanel">
+  <summary>Detalle de la sesión, fin de semana y exportar</summary>
   <strong id="workoutTitle">Selecciona sesión</strong>
   <div id="intervals"></div>
   <div id="weekend"></div>
-</div>
-<div id="log"></div>
+  <div class="exports">
+    <button id="summaryBtn" class="secondary" disabled>Resumen JPG</button>
+    <button id="emailBtn" class="secondary" disabled>Enviar por correo</button>
+    <button id="csvBtn" class="secondary" disabled>Exportar CSV</button>
+    <button id="tcxBtn" class="secondary" disabled>Exportar TCX</button>
+    <button id="toggleLogBtn" class="secondary">Mostrar log</button>
+  </div>
+  <div id="log"></div>
+</details>
 
 <script>
 const CPS = '00001818-0000-1000-8000-00805f9b34fb';
@@ -126,7 +153,6 @@ const HRS = '0000180d-0000-1000-8000-00805f9b34fb';
 const HRM = '00002a37-0000-1000-8000-00805f9b34fb';
 const RIDER_KG = 79, BIKE_KG = 8;
 const EMAIL_TO = 'rolando.correa01@gmail.com';
-const CHART_BINS = 360;      // resolución horizontal del gráfico
 const STALE_MS = 3000;       // potencia/FC sin datos por más de esto = 0
 
 // =====================================================================
@@ -375,7 +401,6 @@ let running = false, paused = false, finishedEarly = false;
 let loopHandle = null, lastTs = 0, accMs = 0;
 let startedAt = null;               // Date de inicio (para TCX)
 let samples = [];                   // un registro por segundo
-let bins = [];                      // promedio de potencia por columna del gráfico
 let power = 0, lastPowerTime = 0, hr = 0, lastHRTime = 0;
 let powerSum = 0, powerCount = 0, powerMax = 0, energyJ = 0;
 let hrSum = 0, hrCount = 0, hrMax = 0;
@@ -488,8 +513,14 @@ function drawPlot(g, x0, y0, w, h, opts = {}) {
   g.stroke();
   if (!workout.length) { g.restore(); return; }
 
-  const binVals = bins.map(b => b.n ? b.sum / b.n : null);
-  const maxP = Math.max(160, ...workout.map(s => s.t), ...binVals.filter(v => v != null)) * 1.08;
+  // potencia real agrupada para que haya como máximo ~1 punto por píxel
+  const group = Math.max(1, Math.ceil(totalPlanned / w));
+  const pts = [];
+  for (let i = 0; i < samples.length; i += group) {
+    const chunk = samples.slice(i, i + group);
+    pts.push({ s: chunk[chunk.length - 1].s - (chunk.length - 1) / 2, v: chunk.reduce((a, r) => a + r.p, 0) / chunk.length });
+  }
+  const maxP = Math.max(160, ...workout.map(s => s.t), ...pts.map(p => p.v)) * 1.08;
   const X = sec => x0 + (sec / totalPlanned) * w;
   const Y = v => y0 + h - (v / maxP) * (h - 6);
 
@@ -516,15 +547,15 @@ function drawPlot(g, x0, y0, w, h, opts = {}) {
 
   // potencia real (promedio por columna)
   g.strokeStyle = '#2ecc71';
+  g.lineJoin = 'round';
   g.beginPath();
-  let pen = false;
-  binVals.forEach((v, i) => {
-    if (v == null) { pen = false; return; }
-    const x = x0 + ((i + 0.5) / CHART_BINS) * w, y = Y(v);
-    pen ? g.lineTo(x, y) : g.moveTo(x, y);
-    pen = true;
-  });
+  pts.forEach((p, i) => { const x = X(p.s - 0.5), y = Y(p.v); i ? g.lineTo(x, y) : g.moveTo(x, y); });
   g.stroke();
+  if (opts.cursor && pts.length) {      // punto en vivo al final de la línea
+    const last = pts[pts.length - 1];
+    g.fillStyle = '#2ecc71';
+    g.beginPath(); g.arc(X(last.s - 0.5), Y(last.v), (opts.lw || 2.5) * 1.8, 0, Math.PI * 2); g.fill();
+  }
 
   // cursor de posición actual
   if (opts.cursor && elapsed > 0) {
@@ -537,9 +568,18 @@ function drawPlot(g, x0, y0, w, h, opts = {}) {
   g.restore();
 }
 
-function drawChart() {
-  drawPlot(ctx, 0, 0, canvas.width, canvas.height, { cursor: running });
+function sizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+  if (w && h && (canvas.width !== w || canvas.height !== h)) { canvas.width = w; canvas.height = h; }
 }
+function drawChart() {
+  sizeCanvas();
+  const dpr = window.devicePixelRatio || 1;
+  const k = Math.max(dpr, canvas.height / 300);       // letra y línea crecen con la pantalla
+  drawPlot(ctx, 0, 0, canvas.width, canvas.height, { cursor: running, lw: 2.5 * k, font: 11 * k });
+}
+window.addEventListener('resize', () => drawChart());
 
 function renderWorkout() {
   intervalsEl.innerHTML = '';
@@ -555,7 +595,6 @@ function renderWorkout() {
 function resetStats() {
   elapsed = 0; currentIndex = -1; remaining = 0; accMs = 0;
   samples = [];
-  bins = Array.from({ length: CHART_BINS }, () => ({ sum: 0, n: 0 }));
   powerSum = powerCount = powerMax = energyJ = 0;
   hrSum = hrCount = hrMax = 0;
   distanceKm = speedSum = speedCount = 0;
@@ -652,6 +691,7 @@ function loadSession() {
   resetStats();
   setExportButtons(false);
   renderStructure();
+  showPreview();
   drawChart();
   updatePowerColor();
   renderPlanInfo();
@@ -813,8 +853,8 @@ function secondStep() {
   if (v > 0) { speedSum += v; speedCount++; distanceKm += v / 3600; }
 
   samples.push({ s: elapsed, p, hr: h, tgt: step.t, step: step.n, v, dist: distanceKm });
-  const b = Math.min(CHART_BINS - 1, Math.floor(((elapsed - 0.5) / totalPlanned) * CHART_BINS));
-  bins[b].sum += p; bins[b].n++;
+  const last3 = samples.slice(-3);
+  $('power3s').textContent = '3 s: ' + Math.round(last3.reduce((a, r) => a + r.p, 0) / last3.length) + ' W';
 
   // pantalla
   totalTimeEl.textContent = fmtTime(elapsed);
@@ -839,10 +879,24 @@ function secondStep() {
   drawChart();
 }
 
+function showStepInfo(i) {
+  const s = workout[i], nx = workout[i + 1];
+  $('stepName').textContent = s ? `${s.n} · ${s.p}% FTP` : '\u00a0';
+  $('nextInfo').textContent = nx ? `Luego: ${nx.n} · ${nx.t} W` : (s ? 'Último tramo' : '\u00a0');
+}
+// antes de iniciar: muestra el primer objetivo del plan
+function showPreview() {
+  if (!workout.length) return;
+  targetEl.textContent = workout[0].t;
+  timerEl.textContent = fmtTime(workout[0].d);
+  showStepInfo(0);
+}
+
 function updateStep() {
   beep();
   const step = workout[currentIndex];
   targetEl.textContent = step.t;
+  showStepInfo(currentIndex);
   updatePowerColor();
   document.querySelectorAll('.interval').forEach((el, i) => {
     el.classList.toggle('active', i === currentIndex);
@@ -867,6 +921,8 @@ startBtn.onclick = () => {
   pauseBtn.textContent = 'Pausa';
   stopBtn.disabled = false;
   sessionSelect.disabled = true;
+  document.body.classList.add('running');
+  $('power3s').textContent = '\u00a0';
   ftpInput.disabled = true;
   keepAwake();
   setStatus('En curso');
@@ -900,6 +956,10 @@ function finishSession(early) {
   pauseBtn.textContent = 'Pausa';
   stopBtn.disabled = true;
   sessionSelect.disabled = false;
+  document.body.classList.remove('running');
+  $('afterPanel').open = true;
+  $('nextInfo').textContent = 'Sesión terminada';
+  $('stepName').textContent = '\u00a0';
   ftpInput.disabled = false;
   updateStartAvailability();
   setExportButtons(samples.length > 0);
