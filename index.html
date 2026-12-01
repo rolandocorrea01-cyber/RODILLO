@@ -2,16 +2,21 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rodillo de Rolo</title>
 <style>
   body { font-family: system-ui, sans-serif; background: #0d0d0d; color: #eee; margin: 0; padding: 14px; text-align: center; }
   h1 { font-size: 1.35rem; margin: 6px 0 2px; }
   #status { margin: 4px 0 10px; color: #888; min-height: 1.1em; font-size: 0.95rem; }
+  #status.warn { color: #e74c3c; }
   button, select { background: #0066cc; color: white; border: none; padding: 9px 16px; font-size: 0.95rem; border-radius: 8px; cursor: pointer; margin: 4px; }
-  button:disabled { background: #333; cursor: not-allowed; }
+  button:disabled { background: #333; color: #777; cursor: not-allowed; }
   button.pause { background: #e67e22; }
+  button.stop { background: #c0392b; }
   button.secondary { background: #444; }
-  select { background: #222; }
+  button.ok { background: #1e7e46; }
+  select { background: #222; max-width: 100%; }
+  select:disabled { opacity: 0.5; }
   .power-display { display: flex; justify-content: center; align-items: center; gap: 24px; margin: 8px 0 12px; flex-wrap: wrap; }
   .power-box { background: #1a1a1a; border-radius: 14px; padding: 12px 22px; min-width: 150px; }
   .power-box .value { font-size: 4.8rem; font-weight: 700; line-height: 1; }
@@ -27,15 +32,26 @@
   #structure { max-width: 700px; margin: 10px auto; background: #1a1a1a; border-radius: 10px; padding: 8px; }
   #structureBar { display: flex; height: 28px; border-radius: 6px; overflow: hidden; background: #333; }
   #structureBar .seg { height: 100%; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; color: #fff; font-weight: 600; }
-  #structureLabels { display: flex; font-size: 0.7rem; color: #aaa; margin-top: 4px; }
+  #structureLabels { position: relative; height: 1.1em; font-size: 0.7rem; color: #aaa; margin-top: 4px; }
+  #structureLabels span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+  #structureLabels span:first-child { transform: none; }
+  #structureLabels span:last-child:not(:first-child) { transform: translateX(-100%); }
+  #hrStats { font-size: 1.5rem; white-space: nowrap; }
   #workout { background: #1a1a1a; padding: 10px; border-radius: 10px; margin: 12px auto; max-width: 700px; text-align: left; }
   .interval { margin: 3px 0; padding: 5px 8px; border-radius: 5px; font-size: 0.9rem; }
   .active { background: #27ae60; color: white; font-weight: bold; }
   .past { opacity: 0.4; }
-  #log { background: #111; color: #6c6; font-family: monospace; font-size: 0.72rem; text-align: left; padding: 6px; border-radius: 8px; max-width: 700px; margin: 8px auto; height: 70px; overflow-y: auto; display: none; }
+  #log { background: #111; color: #6c6; font-family: monospace; font-size: 0.72rem; text-align: left; padding: 6px; border-radius: 8px; max-width: 700px; margin: 8px auto; height: 90px; overflow-y: auto; display: none; }
   #log.show { display: block; }
-  canvas { background: #1a1a1a; border-radius: 10px; margin: 10px auto; display: block; max-width: 100%; }
+  canvas { background: #1a1a1a; border-radius: 10px; margin: 10px auto; display: block; width: 100%; max-width: 700px; }
   .hint { font-size: 0.75rem; color: #666; margin-top: 4px; }
+  #planInfo { max-width: 700px; margin: 4px auto 8px; background: #1a1a1a; border-radius: 10px; padding: 8px 12px; font-size: 0.88rem; color: #ccc; text-align: left; line-height: 1.4; }
+  #planInfo b { color: #fff; }
+  #planInfo .day { color: #f39c12; font-weight: 600; }
+  .ftp-row { margin: 4px 0; font-size: 0.95rem; color: #ccc; }
+  .ftp-row input { width: 70px; background: #222; color: #fff; border: 1px solid #444; border-radius: 8px; padding: 8px; font-size: 1rem; text-align: center; }
+  #weekend { margin-top: 8px; padding: 8px; background: #222; border-radius: 6px; font-size: 0.85rem; color: #bbb; }
+  #weekend b { color: #eee; }
 </style>
 </head>
 <body>
@@ -43,28 +59,26 @@
 <h1>Rodillo de Rolo</h1>
 <div id="status">Desconectado</div>
 
-<select id="sessionSelect">
-  <option value="test">Prueba 1 min</option>
-  <option value="s1_mar">S1 Martes – Tempo 3×10</option>
-  <option value="s1_mie">S1 Miércoles – Sweet Spot 4×8</option>
-  <option value="s1_vie">S1 Viernes – Intervalos 6×3</option>
-  <option value="s2_mar">S2 Martes – Sweet Spot 4×8</option>
-  <option value="s2_mie">S2 Miércoles – Tempo 3×12</option>
-  <option value="s2_vie">S2 Viernes – Intervalos 5×4</option>
-  <option value="s3_mar">S3 Martes – Sweet Spot 4×10</option>
-  <option value="s3_mie">S3 Miércoles – Tempo 2×15</option>
-  <option value="s3_vie">S3 Viernes – Intervalos 6×3</option>
-  <option value="s4_mar">S4 Martes – Sweet Spot 5×8</option>
-  <option value="s4_mie">S4 Miércoles – Tempo 3×12</option>
-  <option value="s4_vie">S4 Viernes – Intervalos 5×4</option>
-</select>
+<div id="planInfo"></div>
+<div class="ftp-row">
+  <label for="ftpInput">FTP</label>
+  <input id="ftpInput" type="number" min="50" max="500" step="1" inputmode="numeric"> W
+  <button id="ftpSaveBtn" class="secondary">Guardar FTP</button>
+</div>
+<select id="sessionSelect"></select>
+<button id="todayBtn" class="secondary">Hoy</button>
 <br>
 <button id="connectPowerBtn">Conectar Potencia</button>
 <button id="connectHRBtn">Conectar FC</button>
-<button id="startBtn" disabled>Iniciar</button>
+<br>
+<button id="startBtn" disabled title="Conecta primero el potenciómetro">Iniciar</button>
 <button id="pauseBtn" class="pause" disabled>Pausa</button>
-<button id="summaryBtn" class="secondary" disabled>Generar resumen JPG</button>
+<button id="stopBtn" class="stop" disabled>Terminar</button>
+<br>
+<button id="summaryBtn" class="secondary" disabled>Resumen JPG</button>
 <button id="emailBtn" class="secondary" disabled>Enviar por correo</button>
+<button id="csvBtn" class="secondary" disabled>Exportar CSV</button>
+<button id="tcxBtn" class="secondary" disabled>Exportar TCX</button>
 <button id="toggleLogBtn" class="secondary">Mostrar log</button>
 
 <div class="power-display">
@@ -80,6 +94,7 @@
 
 <div class="grid">
   <div class="card"><div class="label">FC</div><div class="big" id="hr">--</div><div class="label">bpm</div></div>
+  <div class="card"><div class="label">FC MEDIA / MÁX</div><div class="big" id="hrStats">--</div><div class="label">bpm</div></div>
   <div class="card"><div class="label">INTERVALO</div><div class="big" id="timer">--:--</div><div class="label">restante</div></div>
   <div class="card"><div class="label">TOTAL</div><div class="big" id="totalTime">0:00</div><div class="label">tiempo</div></div>
   <div class="card"><div class="label">MEDIA</div><div class="big" id="avgPower">--</div><div class="label">W</div></div>
@@ -91,15 +106,16 @@
 <div id="structure">
   <div id="structureBar"></div>
   <div id="structureLabels"></div>
-  <div class="hint">Barra de estructura: verde = fácil, azul = esfuerzo, naranja = intenso. Se muestra antes de empezar.</div>
+  <div class="hint">Barra: verde = suave (&lt;76% FTP), azul = tempo, naranja = sweet spot/umbral, rojo = VO2máx.</div>
 </div>
 
 <canvas id="chart" width="700" height="180"></canvas>
-<div class="hint">Gráfico: línea naranja = objetivo planificado, línea verde = tu potencia (aparece al iniciar).</div>
+<div class="hint">Gráfico: naranja = objetivo planificado, verde = tu potencia, línea blanca = dónde vas.</div>
 
 <div id="workout">
   <strong id="workoutTitle">Selecciona sesión</strong>
   <div id="intervals"></div>
+  <div id="weekend"></div>
 </div>
 <div id="log"></div>
 
@@ -108,82 +124,268 @@ const CPS = '00001818-0000-1000-8000-00805f9b34fb';
 const CPM = '00002a63-0000-1000-8000-00805f9b34fb';
 const HRS = '0000180d-0000-1000-8000-00805f9b34fb';
 const HRM = '00002a37-0000-1000-8000-00805f9b34fb';
+const RIDER_KG = 79, BIKE_KG = 8;
+const EMAIL_TO = 'rolando.correa01@gmail.com';
+const CHART_BINS = 360;      // resolución horizontal del gráfico
+const STALE_MS = 3000;       // potencia/FC sin datos por más de esto = 0
 
-const sessions = {
-  test: { name: 'Prueba 1 min', steps: [ {n:'Prueba',d:60,t:75} ] },
-  s1_mar: { name: 'S1 Martes – Tempo 3×10', steps: [
-    {n:'Calentamiento',d:600,t:80},{n:'Tempo 1',d:600,t:105},{n:'Recup',d:300,t:75},
-    {n:'Tempo 2',d:600,t:105},{n:'Recup',d:300,t:75},{n:'Tempo 3',d:600,t:105},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s1_mie: { name: 'S1 Miércoles – SS 4×8', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'SS1',d:480,t:112},{n:'Recup',d:240,t:75},{n:'SS2',d:480,t:112},{n:'Recup',d:240,t:75},
-    {n:'SS3',d:480,t:112},{n:'Recup',d:240,t:75},{n:'SS4',d:480,t:112},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s1_vie: { name: 'S1 Viernes – 6×3', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'I1',d:180,t:124},{n:'R',d:180,t:75},{n:'I2',d:180,t:124},{n:'R',d:180,t:75},
-    {n:'I3',d:180,t:124},{n:'R',d:180,t:75},{n:'I4',d:180,t:124},{n:'R',d:180,t:75},
-    {n:'I5',d:180,t:124},{n:'R',d:180,t:75},{n:'I6',d:180,t:124},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s2_mar: { name: 'S2 Martes – SS 4×8', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'SS1',d:480,t:113},{n:'R',d:180,t:75},{n:'SS2',d:480,t:113},{n:'R',d:180,t:75},
-    {n:'SS3',d:480,t:113},{n:'R',d:180,t:75},{n:'SS4',d:480,t:113},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s2_mie: { name: 'S2 Miércoles – Tempo 3×12', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'T1',d:720,t:105},{n:'R',d:240,t:75},{n:'T2',d:720,t:105},{n:'R',d:240,t:75},
-    {n:'T3',d:720,t:105},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s2_vie: { name: 'S2 Viernes – 5×4', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'I1',d:240,t:126},{n:'R',d:180,t:75},{n:'I2',d:240,t:126},{n:'R',d:180,t:75},
-    {n:'I3',d:240,t:126},{n:'R',d:180,t:75},{n:'I4',d:240,t:126},{n:'R',d:180,t:75},
-    {n:'I5',d:240,t:126},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s3_mar: { name: 'S3 Martes – SS 4×10', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'SS1',d:600,t:113},{n:'R',d:180,t:75},{n:'SS2',d:600,t:113},{n:'R',d:180,t:75},
-    {n:'SS3',d:600,t:113},{n:'R',d:180,t:75},{n:'SS4',d:600,t:113},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s3_mie: { name: 'S3 Miércoles – Tempo 2×15', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'T1',d:900,t:105},{n:'R',d:300,t:75},{n:'T2',d:900,t:105},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s3_vie: { name: 'S3 Viernes – 6×3', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'I1',d:180,t:128},{n:'R',d:180,t:75},{n:'I2',d:180,t:128},{n:'R',d:180,t:75},
-    {n:'I3',d:180,t:128},{n:'R',d:180,t:75},{n:'I4',d:180,t:128},{n:'R',d:180,t:75},
-    {n:'I5',d:180,t:128},{n:'R',d:180,t:75},{n:'I6',d:180,t:128},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s4_mar: { name: 'S4 Martes – SS 5×8', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'SS1',d:480,t:114},{n:'R',d:180,t:75},{n:'SS2',d:480,t:114},{n:'R',d:180,t:75},
-    {n:'SS3',d:480,t:114},{n:'R',d:180,t:75},{n:'SS4',d:480,t:114},{n:'R',d:180,t:75},
-    {n:'SS5',d:480,t:114},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s4_mie: { name: 'S4 Miércoles – Tempo 3×12', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'T1',d:720,t:107},{n:'R',d:240,t:75},{n:'T2',d:720,t:107},{n:'R',d:240,t:75},
-    {n:'T3',d:720,t:107},{n:'Enfriamiento',d:600,t:70}
-  ]},
-  s4_vie: { name: 'S4 Viernes – 5×4', steps: [
-    {n:'Calentamiento',d:600,t:80},
-    {n:'I1',d:240,t:129},{n:'R',d:180,t:75},{n:'I2',d:240,t:129},{n:'R',d:180,t:75},
-    {n:'I3',d:240,t:129},{n:'R',d:180,t:75},{n:'I4',d:240,t:129},{n:'R',d:180,t:75},
-    {n:'I5',d:240,t:129},{n:'Enfriamiento',d:600,t:70}
-  ]}
+// =====================================================================
+//  PLAN 2027 — todo en % de FTP. Semanas de lunes a domingo.
+//  Lunes y viernes: descanso · Mar/Mié/Jue: rodillo · Sáb/Dom: ruta
+// =====================================================================
+const FTP_DEFAULT = 125;            // se reemplaza con el resultado del ramp test
+const PLAN_START = new Date(2026, 10, 30);   // lunes 30 nov 2026 (semana 1)
+
+// ---- bloques (4 semanas: 3 de carga + 1 de descarga, salvo pico/transición) ----
+// tipo: base | build | spec | peak | trans ; L = nivel de progresión ; test = martes semana 1
+const BLOCKS = [
+  { name: 'Base 1',          type: 'base',  L: 1, weeks: 4, test: true },   // 30 nov – 27 dic (descarga en Navidad)
+  { name: 'Base 2',          type: 'base',  L: 2, weeks: 4 },               // 28 dic – 24 ene
+  { name: 'Base 3',          type: 'base',  L: 3, weeks: 4 },               // 25 ene – 21 feb (Carnaval)
+  { name: 'Construcción 1',  type: 'build', L: 1, weeks: 4, test: true },   // 22 feb – 21 mar
+  { name: 'Construcción 2',  type: 'build', L: 2, weeks: 4 },               // 22 mar – 18 abr
+  { name: 'Específico 1',    type: 'spec',  L: 1, weeks: 4 },               // 19 abr – 16 may
+  { name: 'Pico 1 (evento)', type: 'peak',  L: 1, weeks: 4 },               // 17 may – 13 jun  → evento sáb 12 jun
+  { name: 'Transición',      type: 'trans', L: 1, weeks: 2 },               // 14 – 27 jun
+  { name: 'Base 4',          type: 'base',  L: 2, weeks: 4, test: true },   // 28 jun – 25 jul
+  { name: 'Construcción 3',  type: 'build', L: 2, weeks: 4 },               // 26 jul – 22 ago
+  { name: 'Construcción 4',  type: 'build', L: 3, weeks: 4, test: true },   // 23 ago – 19 sep
+  { name: 'Específico 2',    type: 'spec',  L: 2, weeks: 4 },               // 20 sep – 17 oct
+  { name: 'Pico 2 (evento)', type: 'peak',  L: 2, weeks: 4 },               // 18 oct – 14 nov → evento sáb 13 nov
+  { name: 'Transición',      type: 'trans', L: 1, weeks: 2 },               // 15 – 28 nov
+  { name: 'Base invernal',   type: 'base',  L: 1, weeks: 5, test: true }    // 29 nov 2027 – 2 ene 2028
+];
+
+// ---- constructores de pasos (p = % FTP, d = segundos) ----
+const M = m => Math.round(m * 60);
+const WU = () => [{ n: 'Calentamiento', d: M(5), p: 50 }, { n: 'Calentamiento', d: M(5), p: 65 }];
+const CD = (m = 5) => [{ n: 'Enfriamiento', d: M(m), p: 50 }];
+function reps(label, n, min, pct, recMin, recPct = 55) {
+  const out = [];
+  for (let i = 1; i <= n; i++) {
+    out.push({ n: `${label} ${i}/${n}`, d: M(min), p: pct });
+    if (i < n) out.push({ n: 'Recuperación', d: M(recMin), p: recPct });
+  }
+  return out;
+}
+function sprints(n = 4) {   // arranques cortos para no perder chispa
+  const out = [];
+  for (let i = 1; i <= n; i++) {
+    out.push({ n: `Arranque ${i}/${n}`, d: 15, p: 150 });
+    out.push({ n: 'Suave', d: 105, p: 50 });
+  }
+  return out;
+}
+function z2(min, pct = 65) {   // bloques de 10 min; uno de cada tres a cadencia alta
+  const out = []; let left = min, i = 0;
+  while (left > 0) {
+    const m = Math.min(10, left); i++;
+    out.push({ n: i % 3 === 0 ? 'Z2 cadencia alta (100+ rpm)' : 'Z2 resistencia', d: M(m), p: pct });
+    left -= m;
+  }
+  return out;
+}
+function overUnders(sets, cycles, recMin) {
+  const out = [];
+  for (let s = 1; s <= sets; s++) {
+    for (let c = 1; c <= cycles; c++) {
+      out.push({ n: `Bajo umbral S${s}`, d: M(2), p: 95 });
+      out.push({ n: `Sobre umbral S${s}`, d: M(1), p: 105 });
+    }
+    if (s < sets) out.push({ n: 'Recuperación', d: M(recMin), p: 55 });
+  }
+  return out;
+}
+const pick = (tbl, L, w) => tbl[Math.min(L, tbl.length) - 1][w - 1];
+
+// ---- biblioteca por tipo de bloque ----
+const LIB = {
+  base: {
+    tue(L, w) {
+      const [n, m, p, r] = pick([
+        [[3, 8, 80, 4], [3, 10, 80, 4], [3, 12, 82, 4]],
+        [[3, 12, 82, 4], [3, 14, 83, 4], [2, 20, 84, 5]],
+        [[2, 20, 85, 5], [2, 22, 86, 5], [2, 25, 86, 5]]], L, w);
+      return { title: `Tempo ${n}×${m}`, steps: [...WU(), ...reps('Tempo', n, m, p, r), ...CD()] };
+    },
+    wed(L, w) {
+      const min = pick([[50, 55, 60], [55, 60, 65], [60, 65, 70]], L, w);
+      return { title: `Resistencia Z2 ${min + 10} min`, steps: [...WU(), ...z2(min), ...CD(0) ] };
+    },
+    thu(L, w) {
+      const [n, m, p, r] = pick([
+        [[3, 8, 88, 4], [3, 10, 88, 4], [3, 12, 89, 4]],
+        [[3, 12, 89, 4], [4, 10, 90, 3], [3, 15, 90, 5]],
+        [[2, 20, 90, 5], [3, 15, 91, 4], [2, 25, 90, 5]]], L, w);
+      return { title: `Sweet Spot ${n}×${m}`, steps: [...WU(), ...reps('Sweet Spot', n, m, p, r), ...sprints(4), ...CD()] };
+    }
+  },
+  build: {
+    tue(L, w) {
+      const [n, m, p, r] = pick([
+        [[3, 10, 95, 5], [3, 12, 95, 5], [4, 10, 96, 4]],
+        [[3, 12, 96, 5], [2, 20, 95, 6], [3, 15, 96, 5]],
+        [[2, 20, 97, 6], [3, 15, 98, 5], [2, 25, 95, 6]]], L, w);
+      return { title: `Umbral ${n}×${m}`, steps: [...WU(), ...reps('Umbral', n, m, p, r), ...CD()] };
+    },
+    wed(L, w) {
+      const [m, tm] = pick([[[15, 10], [15, 10], [15, 12]], [[15, 12], [15, 15], [15, 15]], [[15, 15], [15, 18], [15, 20]]], L, w);
+      return { title: `Resistencia + tempo 2×${tm}`, steps: [...WU(), ...z2(m), { n: 'Tempo 1/2', d: M(tm), p: 80 }, ...z2(10),
+        { n: 'Tempo 2/2', d: M(tm), p: 80 }, ...z2(m - 5), ...CD(0)] };
+    },
+    thu(L, w) {
+      const [n, m, p, r] = pick([
+        [[5, 3, 112, 3], [6, 3, 112, 3], [5, 4, 110, 4]],
+        [[5, 4, 112, 4], [6, 4, 112, 4], [4, 5, 110, 5]],
+        [[6, 4, 113, 4], [5, 5, 110, 5], [6, 5, 110, 5]]], L, w);
+      return { title: `VO2máx ${n}×${m}`, steps: [...WU(), { n: 'Activación', d: M(5), p: 75 }, ...reps('VO2máx', n, m, p, r, 50), ...CD(8)] };
+    }
+  },
+  spec: {
+    tue(L, w) {
+      const [s, c, r] = pick([[[3, 3, 5], [3, 4, 5], [3, 5, 5]], [[3, 4, 5], [3, 5, 5], [4, 4, 5]]], L, w);
+      return { title: `Over-unders ${s}×${c * 3} min`, steps: [...WU(), ...overUnders(s, c, r), ...CD()] };
+    },
+    wed(L, w) {
+      const min = pick([[65, 70, 75], [70, 75, 80]], L, w);
+      return { title: `Resistencia Z2 ${min + 10} min`, steps: [...WU(), ...z2(min), ...CD(0)] };
+    },
+    thu(L, w) {
+      const [n, m, p, r] = pick([
+        [[2, 20, 90, 5], [2, 25, 90, 5], [3, 20, 90, 5]],
+        [[2, 25, 91, 5], [3, 20, 91, 5], [2, 30, 90, 6]]], L, w);
+      return { title: `Sweet Spot largo ${n}×${m}`, steps: [...WU(), ...reps('Sweet Spot', n, m, p, r), ...CD()] };
+    }
+  },
+  // descarga: semana 4 de cada bloque
+  deload: {
+    tue: () => ({ title: 'Descarga · Z2 con activaciones', steps: [...WU(), ...z2(10), ...reps('Activación', 3, 1, 100, 3), ...z2(10), ...CD()] }),
+    wed: () => ({ title: 'Descarga · Recuperación 40 min', steps: [{ n: 'Recuperación activa', d: M(40), p: 55 }] }),
+    thu: () => ({ title: 'Descarga · Z2 + arranques', steps: [...WU(), ...z2(20, 62), ...sprints(4), ...CD()] })
+  },
+  trans: {
+    tue: () => ({ title: 'Transición · Libre suave (opcional)', steps: [{ n: 'Suave', d: M(45), p: 55 }] }),
+    wed: () => ({ title: 'Transición · Libre suave (opcional)', steps: [{ n: 'Suave', d: M(45), p: 55 }] }),
+    thu: () => ({ title: 'Transición · Libre suave (opcional)', steps: [{ n: 'Suave', d: M(45), p: 55 }] })
+  }
 };
 
-let workout = [], currentIndex = -1, remaining = 0, timerInterval = null, paused = false, elapsed = 0;
-let power = 0, powerSum = 0, powerCount = 0, distanceKm = 0, speedSum = 0, speedCount = 0;
-let powerHistory = [], targetHistory = [];
-const MAX_POINTS = 360;
-let audioCtx, lastPowerTime = 0;
+// pico: s1 = específico duro, s2 = mantener, s3 = afinar, s4 = semana del evento
+function peakSession(L, w, day) {
+  if (w === 1) return LIB.spec[day](L, 3);
+  if (w === 2) return {
+    tue: { title: 'Pico · VO2máx 5×3', steps: [...WU(), ...reps('VO2máx', 5, 3, 110, 3, 50), ...CD()] },
+    wed: { title: 'Pico · Resistencia Z2 60 min', steps: [...WU(), ...z2(50), ...CD(0)] },
+    thu: { title: 'Pico · Sweet Spot 2×15', steps: [...WU(), ...reps('Sweet Spot', 2, 15, 90, 5), ...CD()] }
+  }[day];
+  if (w === 3) return {
+    tue: { title: 'Afinamiento · 3×3 a 105%', steps: [...WU(), ...reps('Ritmo', 3, 3, 105, 3), ...CD(10)] },
+    wed: { title: 'Afinamiento · Z2 45 min', steps: [...WU(), ...z2(35), ...CD(0)] },
+    thu: { title: 'Afinamiento · Sweet Spot 2×10', steps: [...WU(), ...reps('Sweet Spot', 2, 10, 90, 5), ...CD()] }
+  }[day];
+  return {
+    tue: { title: 'Semana de evento · Activación', steps: [...WU(), ...reps('Ritmo', 3, 2, 100, 3), ...sprints(3), ...CD()] },
+    wed: { title: 'Semana de evento · Suave 40 min', steps: [{ n: 'Suave', d: M(40), p: 55 }] },
+    thu: { title: 'Semana de evento · Abrir piernas 30 min', steps: [...WU(), ...reps('Activación', 3, 1, 105, 2), ...CD(4)] }
+  }[day];
+}
+
+const RAMP_TEST = () => {
+  const steps = [{ n: 'Calentamiento', d: M(5), p: 50 }];
+  for (let i = 0; i < 20; i++) steps.push({ n: `Rampa ${i + 1}`, d: 60, p: 50 + i * 6 });
+  return { title: 'Ramp test FTP (hasta no poder más)', steps, kind: 'ramp' };
+};
+
+// ---- fines de semana (ruta) ----
+function weekendNote(type, w, L, isDeload) {
+  if (type === 'trans') return '<b>Sáb/Dom:</b> rodadas libres por sensación, sin reloj. Buen momento para gimnasio, natación o caminadora.';
+  if (isDeload) return '<b>Sáb:</b> 2 h Z2 tranquilo. <b>Dom:</b> 1–1.5 h muy suave o descanso.';
+  if (type === 'base') {
+    const sat = [2.5, 3, 3.5][w - 1] + (L - 1) * 0.5;
+    return `<b>Sáb:</b> ${sat.toFixed(1).replace('.0', '')} h en Z2 (conversacional, 60–75% FTP), cadencia fluida en subidas. <b>Dom:</b> 1.5–2 h Z2.`;
+  }
+  if (type === 'build') return '<b>Sáb:</b> 3–4 h con 3×15 min a 85–90% FTP en subidas. <b>Dom:</b> 2 h Z2.';
+  if (type === 'spec') return '<b>Sáb:</b> 4–5 h simulando el evento: ritmo de fondo, comer 60–90 g de carbohidrato por hora y probar lo que usarás ese día. <b>Dom:</b> 2–2.5 h Z2 con 2×20 min de tempo.';
+  if (type === 'peak') return [
+    '<b>Sáb:</b> 4–4.5 h simulando el evento. <b>Dom:</b> 2 h Z2.',
+    '<b>Sáb:</b> 3–3.5 h con 2×20 min a ritmo de evento. <b>Dom:</b> 1.5–2 h Z2.',
+    '<b>Sáb:</b> 2.5 h con 3×10 min a ritmo de evento. <b>Dom:</b> 1.5 h suave.',
+    '<b>Sáb: EVENTO.</b> Sale con calma la primera hora y come desde el inicio. <b>Dom:</b> descanso o 45 min muy suave.'][w - 1];
+  return '';
+}
+
+const RAIN_RIDE = () => ({ title: 'Ruta bajo techo (si llueve)', steps: [...WU(), ...z2(20), { n: 'Tempo 1/3', d: M(10), p: 80 },
+  ...z2(10), { n: 'Tempo 2/3', d: M(10), p: 80 }, ...z2(10), { n: 'Tempo 3/3', d: M(10), p: 80 }, ...z2(15), ...CD()] });
+
+// ---- construir calendario ----
+const DAY_MS = 86400000;
+const DAYS = { tue: 1, wed: 2, thu: 3 };
+const DAY_NAME = { tue: 'Mar', wed: 'Mié', thu: 'Jue' };
+const dateAdd = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const fmtD = d => d.toLocaleDateString('es', { day: 'numeric', month: 'short' }).replace('.', '');
+const fmtDL = d => d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const dayKey = d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+
+const PLAN = [];          // semanas
+const sessions = {};      // id → { name, steps(p), kind, date, week }
+(function buildPlan() {
+  let k = 0;
+  for (const b of BLOCKS) {
+    for (let w = 1; w <= b.weeks; w++, k++) {
+      const monday = dateAdd(PLAN_START, k * 7);
+      const isDeload = (b.type === 'base' || b.type === 'build' || b.type === 'spec') && w === 4 ||
+                       (b.type === 'base' && w === 5);
+      const wInBlock = Math.min(w, 3);
+      const week = { k, monday, block: b.name, type: b.type, w, weeks: b.weeks, isDeload, ids: [],
+        weekend: weekendNote(b.type, w, b.L, isDeload) };
+      if (b.type === 'base' && w === 5) week.weekend = weekendNote('base', 1, 1, true);
+      for (const day of ['tue', 'wed', 'thu']) {
+        let s;
+        if (b.test && w === 1 && day === 'tue') s = RAMP_TEST();
+        else if (b.type === 'peak') s = peakSession(b.L, w, day);
+        else if (b.type === 'trans') s = LIB.trans[day]();
+        else if (isDeload) s = LIB.deload[day]();
+        else s = LIB[b.type][day](b.L, wInBlock);
+        const date = dateAdd(monday, DAYS[day]);
+        const id = 'd' + dayKey(date);
+        sessions[id] = { name: `${DAY_NAME[day]} ${fmtD(date)} · ${s.title}`, steps: s.steps, kind: s.kind || 'normal', date, week };
+        week.ids.push(id);
+      }
+      PLAN.push(week);
+    }
+  }
+})();
+sessions.test = { name: 'Prueba 1 min', steps: [{ n: 'Prueba', d: 60, p: 60 }], kind: 'normal' };
+sessions.ramp = { name: 'Ramp test FTP', ...RAMP_TEST() };
+sessions.ramp.name = 'Ramp test FTP';
+sessions.rain = { name: 'Ruta bajo techo (si llueve)', ...RAIN_RIDE(), kind: 'normal' };
+sessions.rain.name = 'Ruta bajo techo (si llueve)';
+
+function weekOf(date) {
+  const days = Math.round((new Date(date.getFullYear(), date.getMonth(), date.getDate()) - PLAN_START) / DAY_MS);
+  const k = Math.floor(days / 7);
+  if (days < 0) return null;
+  return PLAN[k] || null;
+}
+
+// ---------- estado ----------
+let workout = [], totalPlanned = 0;
+let currentIndex = -1, remaining = 0, elapsed = 0;
+let running = false, paused = false, finishedEarly = false;
+let loopHandle = null, lastTs = 0, accMs = 0;
+let startedAt = null;               // Date de inicio (para TCX)
+let samples = [];                   // un registro por segundo
+let bins = [];                      // promedio de potencia por columna del gráfico
+let power = 0, lastPowerTime = 0, hr = 0, lastHRTime = 0;
+let powerSum = 0, powerCount = 0, powerMax = 0, energyJ = 0;
+let hrSum = 0, hrCount = 0, hrMax = 0;
+let distanceKm = 0, speedSum = 0, speedCount = 0;
+let powerConnected = false;
+let powerDevice = null, hrDevice = null;
+let audioCtx = null, wakeLock = null;
 
 const $ = id => document.getElementById(id);
-const statusEl = $('status'), powerEl = $('power'), hrEl = $('hr');
+const statusEl = $('status'), powerEl = $('power'), hrEl = $('hr'), hrStatsEl = $('hrStats');
 const targetEl = $('target'), timerEl = $('timer'), totalTimeEl = $('totalTime');
 const avgPowerEl = $('avgPower'), distanceEl = $('distance'), speedEl = $('speed'), avgSpeedEl = $('avgSpeed');
 const actualBox = $('actualBox');
@@ -191,398 +393,454 @@ const intervalsEl = $('intervals'), workoutTitle = $('workoutTitle'), logEl = $(
 const structureBar = $('structureBar'), structureLabels = $('structureLabels');
 const canvas = $('chart'), ctx = canvas.getContext('2d');
 const sessionSelect = $('sessionSelect');
-const connectPowerBtn = $('connectPowerBtn');
-const connectHRBtn = $('connectHRBtn');
-const startBtn = $('startBtn');
-const pauseBtn = $('pauseBtn');
-const summaryBtn = $('summaryBtn');
-const emailBtn = $('emailBtn');
-const toggleLogBtn = $('toggleLogBtn');
+const connectPowerBtn = $('connectPowerBtn'), connectHRBtn = $('connectHRBtn');
+const startBtn = $('startBtn'), pauseBtn = $('pauseBtn'), stopBtn = $('stopBtn');
+const summaryBtn = $('summaryBtn'), emailBtn = $('emailBtn');
+const csvBtn = $('csvBtn'), tcxBtn = $('tcxBtn'), toggleLogBtn = $('toggleLogBtn');
 
 function log(m) {
   logEl.innerHTML += `[${new Date().toLocaleTimeString()}] ${m}<br>`;
   logEl.scrollTop = logEl.scrollHeight;
 }
+function setStatus(text, warn = false) {
+  statusEl.textContent = text;
+  statusEl.classList.toggle('warn', warn);
+}
+function fmtTime(sec) {
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
+}
+function fileStamp() {
+  const d = startedAt || new Date();
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}`;
+}
+function download(name, blob) {
+  const a = document.createElement('a');
+  a.download = name;
+  a.href = URL.createObjectURL(blob);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
 
-function colorForPower(w) {
-  if (w < 90) return '#27ae60';
-  if (w < 115) return '#3498db';
-  return '#e67e22';
+// ---------- valores en vivo (descarta lecturas viejas) ----------
+function livePower() { return (Date.now() - lastPowerTime < STALE_MS) ? power : 0; }
+function liveHR() { return (Date.now() - lastHRTime < STALE_MS) ? hr : 0; }
+
+function colorForPct(p) {
+  if (p < 76) return '#27ae60';
+  if (p < 88) return '#3498db';
+  if (p < 106) return '#e67e22';
+  return '#c0392b';
+}
+
+function targetAt(sec) {
+  let acc = 0;
+  for (const s of workout) { if (sec < acc + s.d) return s.t; acc += s.d; }
+  return workout.length ? workout[workout.length - 1].t : 0;
 }
 
 function renderStructure() {
   structureBar.innerHTML = '';
   structureLabels.innerHTML = '';
   if (!workout.length) return;
-  const total = workout.reduce((a, s) => a + s.d, 0);
   workout.forEach(s => {
-    const pct = (s.d / total) * 100;
+    const pct = (s.d / totalPlanned) * 100;
     const seg = document.createElement('div');
     seg.className = 'seg';
     seg.style.width = pct + '%';
-    seg.style.background = colorForPower(s.t);
-    seg.title = s.n + ' @ ' + s.t + 'W';
+    seg.style.background = colorForPct(s.p);
+    seg.title = s.n + ' @ ' + s.t + ' W (' + s.p + '%)';
     if (pct > 8) seg.textContent = Math.round(s.d / 60) + 'm';
     structureBar.appendChild(seg);
   });
-  // simple time labels
-  let acc = 0;
-  const marks = [0];
-  workout.forEach(s => { acc += s.d; marks.push(acc); });
-  structureLabels.innerHTML = marks.map(m => `<span style="flex:1;text-align:center">${Math.floor(m/60)}m</span>`).join('');
+  // marcas cada 10 min (o cada 15 s en la prueba), en su posición real
+  const step = totalPlanned > 1200 ? 600 : totalPlanned > 120 ? 300 : 15;
+  let html = '';
+  for (let t = 0; t <= totalPlanned; t += step) {
+    const lbl = totalPlanned >= 120 ? Math.round(t / 60) + 'm' : t + 's';
+    html += `<span style="left:${(t / totalPlanned) * 100}%">${lbl}</span>`;
+  }
+  structureLabels.innerHTML = html;
 }
 
 function updatePowerColor() {
   const tgt = parseInt(targetEl.textContent) || 0;
   actualBox.classList.remove('over', 'under');
-  if (tgt > 0 && power > 0) {
-    if (power > tgt * 1.08) actualBox.classList.add('over');
-    else if (power < tgt * 0.92) actualBox.classList.add('under');
+  const p = livePower();
+  if (running && tgt > 0 && p > 0) {
+    if (p > tgt * 1.08) actualBox.classList.add('over');
+    else if (p < tgt * 0.92) actualBox.classList.add('under');
   }
+}
+
+// Dibuja objetivo + potencia sobre el eje de tiempo de TODA la sesión
+function drawPlot(g, x0, y0, w, h, opts = {}) {
+  g.save();
+  g.fillStyle = opts.bg || '#1a1a1a';
+  g.fillRect(x0, y0, w, h);
+  g.strokeStyle = '#2a2a2a';
+  g.lineWidth = 1;
+  g.beginPath();
+  for (let i = 1; i < 5; i++) { const y = y0 + (h * i) / 5; g.moveTo(x0, y); g.lineTo(x0 + w, y); }
+  g.stroke();
+  if (!workout.length) { g.restore(); return; }
+
+  const binVals = bins.map(b => b.n ? b.sum / b.n : null);
+  const maxP = Math.max(160, ...workout.map(s => s.t), ...binVals.filter(v => v != null)) * 1.08;
+  const X = sec => x0 + (sec / totalPlanned) * w;
+  const Y = v => y0 + h - (v / maxP) * (h - 6);
+
+  // escala de vatios
+  g.fillStyle = '#555';
+  g.font = (opts.font || 10) + 'px system-ui';
+  for (let i = 1; i < 5; i++) {
+    const v = Math.round(maxP * (5 - i) / 5);
+    g.fillText(v + 'W', x0 + 3, y0 + (h * i) / 5 - 2);
+  }
+
+  // objetivo (escalones)
+  g.strokeStyle = '#f39c12';
+  g.lineWidth = opts.lw || 2.5;
+  g.beginPath();
+  let acc = 0;
+  workout.forEach((s, i) => {
+    const y = Y(s.t);
+    i ? g.lineTo(X(acc), y) : g.moveTo(X(acc), y);
+    acc += s.d;
+    g.lineTo(X(acc), y);
+  });
+  g.stroke();
+
+  // potencia real (promedio por columna)
+  g.strokeStyle = '#2ecc71';
+  g.beginPath();
+  let pen = false;
+  binVals.forEach((v, i) => {
+    if (v == null) { pen = false; return; }
+    const x = x0 + ((i + 0.5) / CHART_BINS) * w, y = Y(v);
+    pen ? g.lineTo(x, y) : g.moveTo(x, y);
+    pen = true;
+  });
+  g.stroke();
+
+  // cursor de posición actual
+  if (opts.cursor && elapsed > 0) {
+    g.strokeStyle = 'rgba(255,255,255,0.6)';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(X(elapsed), y0); g.lineTo(X(elapsed), y0 + h);
+    g.stroke();
+  }
+  g.restore();
 }
 
 function drawChart() {
-  const w = canvas.width, h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
-  ctx.strokeStyle = '#2a2a2a';
-  ctx.beginPath();
-  for (let y = 0; y < h; y += 36) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
-  ctx.stroke();
-  if (targetHistory.length < 2 && powerHistory.length < 2) return;
-  const all = [...powerHistory, ...targetHistory];
-  const maxP = Math.max(160, ...all);
-  const sx = w / Math.max(MAX_POINTS - 1, 1);
-  ctx.lineWidth = 2.5;
-  if (targetHistory.length > 1) {
-    ctx.strokeStyle = '#f39c12';
-    ctx.beginPath();
-    targetHistory.forEach((v, i) => {
-      const x = i * sx, y = h - (v / maxP) * (h - 18);
-      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-    });
-    ctx.stroke();
-  }
-  if (powerHistory.length > 1) {
-    ctx.strokeStyle = '#2ecc71';
-    ctx.beginPath();
-    powerHistory.forEach((v, i) => {
-      const x = i * sx, y = h - (v / maxP) * (h - 18);
-      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-    });
-    ctx.stroke();
-  }
-}
-
-function previewChart() {
-  // Draw planned target only
-  powerHistory = [];
-  targetHistory = [];
-  const total = workout.reduce((a, s) => a + s.d, 0);
-  const points = Math.min(MAX_POINTS, Math.max(60, total));
-  for (let i = 0; i < points; i++) {
-    const t = (i / points) * total;
-    let acc = 0, tgt = 0;
-    for (const s of workout) {
-      if (t < acc + s.d) { tgt = s.t; break; }
-      acc += s.d;
-    }
-    targetHistory.push(tgt);
-  }
-  drawChart();
+  drawPlot(ctx, 0, 0, canvas.width, canvas.height, { cursor: running });
 }
 
 function renderWorkout() {
   intervalsEl.innerHTML = '';
-  workout.forEach((s, i) => {
+  workout.forEach(s => {
     const d = document.createElement('div');
     d.className = 'interval';
-    d.textContent = `${s.n} — ${Math.floor(s.d/60)} min @ ${s.t} W`;
+    const dur = s.d >= 60 ? Math.round(s.d / 60) + ' min' : s.d + ' s';
+    d.textContent = `${s.n} — ${dur} @ ${s.t} W (${s.p}%)`;
     intervalsEl.appendChild(d);
   });
 }
 
-function resetSession() {
-  if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
-  paused = false;
-  elapsed = 0;
-  startBtn.disabled = false;
-  pauseBtn.disabled = true;
-  pauseBtn.textContent = 'Pausa';
-  currentIndex = -1;
+function resetStats() {
+  elapsed = 0; currentIndex = -1; remaining = 0; accMs = 0;
+  samples = [];
+  bins = Array.from({ length: CHART_BINS }, () => ({ sum: 0, n: 0 }));
+  powerSum = powerCount = powerMax = energyJ = 0;
+  hrSum = hrCount = hrMax = 0;
+  distanceKm = speedSum = speedCount = 0;
+  finishedEarly = false;
   targetEl.textContent = '--';
   timerEl.textContent = '--:--';
   totalTimeEl.textContent = '0:00';
-  powerSum = powerCount = 0;
   avgPowerEl.textContent = '--';
-  distanceKm = 0;
+  hrStatsEl.textContent = '--';
   distanceEl.textContent = '0.00';
-  speedSum = speedCount = 0;
   speedEl.textContent = '0.0';
   avgSpeedEl.textContent = '0.0';
-  powerHistory = [];
-  targetHistory = [];
-  renderStructure();
-  previewChart();
-  updatePowerColor();
+  document.querySelectorAll('.interval').forEach(el => el.classList.remove('active', 'past'));
 }
 
-sessionSelect.onchange = () => {
-  const s = sessions[sessionSelect.value];
-  workout = s.steps;
-  workoutTitle.textContent = s.name;
-  renderWorkout();
-  resetSession();
-};
-sessionSelect.onchange();
+function setExportButtons(enabled) {
+  [summaryBtn, emailBtn, csvBtn, tcxBtn].forEach(b => b.disabled = !enabled);
+}
 
-function playBeep() {
+function updateStartAvailability() {
+  startBtn.disabled = running || !powerConnected;
+  startBtn.title = powerConnected ? '' : 'Conecta primero el potenciómetro';
+}
+
+// ---------- FTP ----------
+let FTP = FTP_DEFAULT;
+try { const v = parseInt(localStorage.getItem('rodillo_ftp')); if (v >= 50 && v <= 500) FTP = v; } catch (e) {}
+const ftpInput = $('ftpInput');
+ftpInput.value = FTP;
+function setFTP(v, why) {
+  v = Math.round(v);
+  if (!(v >= 50 && v <= 500)) { alert('FTP fuera de rango (50–500 W)'); return; }
+  FTP = v; ftpInput.value = v;
+  try { localStorage.setItem('rodillo_ftp', String(v)); } catch (e) {}
+  log('FTP = ' + v + ' W' + (why ? ' (' + why + ')' : ''));
+  if (!running) loadSession();
+}
+$('ftpSaveBtn').onclick = () => setFTP(parseInt(ftpInput.value), 'manual');
+
+// ---------- selector de sesiones ----------
+let current = null;
+(function fillSelect() {
+  let html = '<optgroup label="Otras"><option value="ramp">Ramp test FTP</option>' +
+    '<option value="rain">Ruta bajo techo (si llueve)</option><option value="test">Prueba 1 min</option></optgroup>';
+  for (const wk of PLAN) {
+    const sun = dateAdd(wk.monday, 6);
+    html += `<optgroup label="Sem ${wk.k + 1} · ${fmtD(wk.monday)}–${fmtD(sun)} · ${wk.block}${wk.isDeload ? ' (descarga)' : ''}">`;
+    for (const id of wk.ids) html += `<option value="${id}">${sessions[id].name}</option>`;
+    html += '</optgroup>';
+  }
+  sessionSelect.innerHTML = html;
+})();
+
+function todayPick() {
+  const now = new Date();
+  for (let i = 0; i < 7; i++) {            // hoy o la próxima sesión de rodillo
+    const id = 'd' + dayKey(dateAdd(now, i));
+    if (sessions[id]) return id;
+  }
+  return 'ramp';
+}
+
+function renderPlanInfo() {
+  const now = new Date();
+  const wk = weekOf(now), dow = now.getDay();
+  const s = current;
+  let html = '';
+  if (wk) {
+    html += `<b>Semana ${wk.k + 1} de ${PLAN.length}</b> · ${wk.block} — semana ${wk.w} de ${wk.weeks}${wk.isDeload ? ' · <b>descarga</b>' : ''}<br>`;
+    const todayTxt = (dow === 1 || dow === 5) ? 'Hoy toca <span class="day">DESCANSO</span>.' :
+      (dow === 0 || dow === 6) ? 'Hoy toca <span class="day">RUTA</span> (abajo está la guía del fin de semana). Si llueve, usa “Ruta bajo techo”.' :
+      'Hoy toca <span class="day">RODILLO</span>.';
+    html += `${fmtDL(now)}. ${todayTxt}`;
+  } else {
+    html += now < PLAN_START ? 'El plan empieza el martes 1 de diciembre de 2026.' : 'Plan 2027 terminado. Toca armar el siguiente.';
+  }
+  if (s && s.date && dayKey(s.date) !== dayKey(now)) html += `<br>Sesión seleccionada: ${fmtDL(s.date)}.`;
+  $('planInfo').innerHTML = html;
+}
+
+function loadSession() {
+  current = sessions[sessionSelect.value];
+  workout = current.steps.map(s => ({ n: s.n, d: s.d, p: s.p, t: Math.round(s.p * FTP / 100) }));
+  totalPlanned = workout.reduce((a, x) => a + x.d, 0);
+  workoutTitle.textContent = current.name + ' · ' + fmtTime(totalPlanned) + ' · FTP ' + FTP + ' W';
+  const nowWk = weekOf(new Date()), dow = new Date().getDay();
+  const isWeekend = dow === 0 || dow === 6;
+  const wk = (isWeekend && nowWk) ? nowWk : (current.week || nowWk);
+  const lbl = (wk === nowWk) ? 'Este fin de semana' : 'Fin de semana de esa semana';
+  $('weekend').innerHTML = (current.kind === 'ramp'
+      ? '<b>Cómo hacer el test:</b> sube a cada escalón y aguanta hasta que no puedas sostener la potencia. Entonces toca “Terminar”. La app calcula tu FTP como 75% de tu mejor minuto.<br>'
+      : '') + (wk ? lbl + ' — ' + wk.weekend : '');
+  renderWorkout();
+  resetStats();
+  setExportButtons(false);
+  renderStructure();
+  drawChart();
+  updatePowerColor();
+  renderPlanInfo();
+}
+sessionSelect.onchange = loadSession;
+$('todayBtn').onclick = () => { if (running) return; sessionSelect.value = todayPick(); loadSession(); };
+sessionSelect.value = todayPick();
+loadSession();
+
+// ---------- sonido ----------
+function beep(freq = 880, dur = 0.28, vol = 0.3) {
   try {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
     const o = audioCtx.createOscillator(), g = audioCtx.createGain();
     o.connect(g); g.connect(audioCtx.destination);
-    o.frequency.value = 880;
-    g.gain.setValueAtTime(0.3, audioCtx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.28);
-    o.start(); o.stop(audioCtx.currentTime + 0.28);
-  } catch(e) {}
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + dur);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch (e) {}
 }
 
+// ---------- pantalla encendida ----------
+async function keepAwake() {
+  try {
+    if ('wakeLock' in navigator && !wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+      log('Pantalla bloqueada encendida');
+    }
+  } catch (e) { log('Wake lock no disponible: ' + e.message); }
+}
+function releaseAwake() {
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && running) keepAwake();
+});
+
+// ---------- velocidad / distancia estimadas ----------
+// Modelo físico en plano y sin viento (mismos parámetros que la Bitácora):
+// P·η = v·(m·g·Crr) + ½·ρ·CdA·v³  → se resuelve v con Newton-Raphson
+const CRR = 0.004, CDA = 0.36, RHO = 1.17 /* aire a ~30 °C, nivel del mar */, ETA = 0.97;
 function wattsToSpeedKmh(watts) {
   if (watts < 20) return 0;
-  const totalMass = 79 + 8;
-  const speed = 3.2 * Math.sqrt(watts / (totalMass * 0.11));
-  return Math.min(speed, 42);
+  const m = RIDER_KG + BIKE_KG, roll = m * 9.81 * CRR, aero = 0.5 * RHO * CDA, P = watts * ETA;
+  let v = 8;
+  for (let i = 0; i < 20; i++) {
+    const f = aero * v * v * v + roll * v - P;
+    const df = 3 * aero * v * v + roll;
+    const nv = v - f / df;
+    if (Math.abs(nv - v) < 1e-4) { v = nv; break; }
+    v = nv;
+  }
+  return v * 3.6;
 }
 
-function addDistance(watts, dtSeconds) {
-  const speedKmh = wattsToSpeedKmh(watts);
-  speedEl.textContent = speedKmh.toFixed(1);
-  if (speedKmh > 0) {
-    speedSum += speedKmh;
-    speedCount++;
-    avgSpeedEl.textContent = (speedSum / speedCount).toFixed(1);
-    distanceKm += (speedKmh * dtSeconds) / 3600;
-    distanceEl.textContent = distanceKm.toFixed(2);
-  }
+// ---------- Bluetooth ----------
+async function setupPower(dev) {
+  const server = await dev.gatt.connect();
+  const service = await server.getPrimaryService(CPS);
+  const ch = await service.getCharacteristic(CPM);
+  await ch.startNotifications();
+  ch.addEventListener('characteristicvaluechanged', ev => {
+    power = Math.max(0, ev.target.value.getInt16(2, true));
+    lastPowerTime = Date.now();
+    powerEl.textContent = power;
+    updatePowerColor();
+  });
+}
+async function setupHR(dev) {
+  const server = await dev.gatt.connect();
+  const service = await server.getPrimaryService(HRS);
+  const ch = await service.getCharacteristic(HRM);
+  await ch.startNotifications();
+  ch.addEventListener('characteristicvaluechanged', ev => {
+    const v = ev.target.value;
+    const flags = v.getUint8(0);
+    const val = (flags & 1) ? v.getUint16(1, true) : v.getUint8(1);
+    if (val > 30 && val < 220) { hr = val; lastHRTime = Date.now(); hrEl.textContent = hr; }
+  });
+}
+// Reintenta la conexión si el sensor se cae (hasta 5 veces)
+function watchDisconnect(dev, label, setup) {
+  dev.addEventListener('gattserverdisconnected', async () => {
+    setStatus(label + ' desconectado — reconectando…', true);
+    log(label + ' desconectado');
+    for (let i = 1; i <= 5; i++) {
+      await new Promise(r => setTimeout(r, 2000));
+      try {
+        await setup(dev);
+        setStatus(label + ' reconectado');
+        log(label + ' reconectado (intento ' + i + ')');
+        return;
+      } catch (e) { log('Reintento ' + i + ' falló: ' + e.message); }
+    }
+    setStatus(label + ' perdido. Vuelve a conectarlo.', true);
+    if (label === 'Potencia') { powerConnected = false; connectPowerBtn.disabled = false; updateStartAvailability(); }
+    else connectHRBtn.disabled = false;
+  });
 }
 
 connectPowerBtn.onclick = async () => {
   try {
-    statusEl.textContent = 'Buscando power meter...';
-    log('Buscando power meter');
+    setStatus('Buscando potenciómetro…');
     const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [CPS] });
     log('Seleccionado: ' + (dev.name || dev.id));
-    const server = await dev.gatt.connect();
-    const service = await server.getPrimaryService(CPS);
-    const char = await service.getCharacteristic(CPM);
-    await char.startNotifications();
-    lastPowerTime = Date.now();
-    char.addEventListener('characteristicvaluechanged', ev => {
-      const now = Date.now();
-      const dt = (now - lastPowerTime) / 1000;
-      lastPowerTime = now;
-      const v = ev.target.value;
-      power = v.getInt16(2, true);
-      powerEl.textContent = power;
-      updatePowerColor();
-      if (timerInterval && !paused && dt > 0 && dt < 4) {
-        addDistance(power, dt);
-        powerHistory.push(power);
-        // Do not overwrite the full planned targetHistory; just ensure length
-        if (powerHistory.length > targetHistory.length) {
-          const lastT = targetHistory[targetHistory.length - 1] || 0;
-          targetHistory.push(lastT);
-        }
-        if (powerHistory.length > MAX_POINTS) {
-          powerHistory.shift();
-          if (targetHistory.length > MAX_POINTS) targetHistory.shift();
-        }
-        drawChart();
-        if (power > 0) { powerSum += power; powerCount++; avgPowerEl.textContent = Math.round(powerSum / powerCount); }
-      }
-    });
-    statusEl.textContent = 'Potencia conectada';
-    log('Power meter conectado');
+    await setupPower(dev);
+    if (powerDevice !== dev) watchDisconnect(dev, 'Potencia', setupPower);
+    powerDevice = dev;
+    powerConnected = true;
+    setStatus('Potencia conectada');
     connectPowerBtn.disabled = true;
-    startBtn.disabled = false;
+    updateStartAvailability();
   } catch (e) {
-    statusEl.textContent = 'Error potencia: ' + e.message;
-    log('Error power: ' + e.message);
+    setStatus('Error potencia: ' + e.message, true);
+    log('Error potencia: ' + e.message);
   }
 };
 
 connectHRBtn.onclick = async () => {
   try {
-    statusEl.textContent = 'Buscando FC...';
-    log('Buscando FC');
+    setStatus('Buscando FC…');
     const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [HRS] });
-    const server = await dev.gatt.connect();
-    const service = await server.getPrimaryService(HRS);
-    const char = await service.getCharacteristic(HRM);
-    await char.startNotifications();
-    char.addEventListener('characteristicvaluechanged', ev => {
-      const v = ev.target.value;
-      const flags = v.getUint8(0);
-      const hr = (flags & 1) ? v.getUint16(1, true) : v.getUint8(1);
-      if (hr > 30 && hr < 220) hrEl.textContent = hr;
-    });
-    statusEl.textContent = 'FC conectada';
-    log('FC OK');
+    await setupHR(dev);
+    if (hrDevice !== dev) watchDisconnect(dev, 'FC', setupHR);
+    hrDevice = dev;
+    setStatus('FC conectada');
+    log('FC conectada: ' + (dev.name || dev.id));
     connectHRBtn.disabled = true;
   } catch (e) {
-    statusEl.textContent = 'Error FC: ' + e.message;
+    setStatus('Error FC: ' + e.message, true);
     log('Error FC: ' + e.message);
   }
 };
 
-startBtn.onclick = () => {
-  if (!workout.length || timerInterval) return;
-  powerSum = powerCount = 0; avgPowerEl.textContent = '--';
-  distanceKm = 0; distanceEl.textContent = '0.00';
-  speedSum = speedCount = 0; speedEl.textContent = '0.0'; avgSpeedEl.textContent = '0.0';
-  const planned = targetHistory.length ? [...targetHistory] : [];
-  powerHistory = [];
-  if (planned.length) targetHistory = planned;
-  currentIndex = 0; remaining = workout[0].d; elapsed = 0;
-  paused = false;
-  lastPowerTime = Date.now();
-  updateStep();
-  timerInterval = setInterval(tick, 1000);
-  startBtn.disabled = true;
-  pauseBtn.disabled = false;
-  log('Iniciado');
-};
+// ---------- reloj (basado en tiempo real, no se atrasa) ----------
+function loop() {
+  const now = performance.now();
+  const dt = now - lastTs;
+  lastTs = now;
+  if (!running || paused) return;
+  accMs += dt;
+  while (accMs >= 1000 && running) { accMs -= 1000; secondStep(); }
+}
 
-pauseBtn.onclick = () => {
-  if (!timerInterval) return;
-  paused = !paused;
-  pauseBtn.textContent = paused ? 'Reanudar' : 'Pausa';
-  statusEl.textContent = paused ? 'Pausado' : 'En curso';
-  log(paused ? 'Pausado' : 'Reanudado');
-};
-
-emailBtn.onclick = () => {
-  const subject = encodeURIComponent('Resumen entrenamiento rodillo - ' + (workoutTitle.textContent || ''));
-  const body = encodeURIComponent(
-    'Sesión: ' + (workoutTitle.textContent || '') + '\n' +
-    'Fecha: ' + new Date().toLocaleString() + '\n' +
-    'Potencia media: ' + avgPowerEl.textContent + ' W\n' +
-    'Distancia est.: ' + distanceEl.textContent + ' km\n' +
-    'Vel. media: ' + avgSpeedEl.textContent + ' km/h\n' +
-    'Tiempo: ' + totalTimeEl.textContent + '\n' +
-    'FC: ' + hrEl.textContent + ' bpm\n\n' +
-    '(Adjunta el JPG del resumen que se descargó)'
-  );
-  window.location.href = 'mailto:rolando.correa01@gmail.com?subject=' + subject + '&body=' + body;
-  summaryBtn.click();
-  log('Correo preparado + JPG descargado');
-};
-
-summaryBtn.onclick = () => {
-  const c = document.createElement('canvas');
-  c.width = 1000;
-  c.height = 780;
-  const g = c.getContext('2d');
-  g.fillStyle = '#0d0d0d';
-  g.fillRect(0, 0, c.width, c.height);
-  g.fillStyle = '#fff';
-  g.font = 'bold 26px system-ui';
-  g.fillText(workoutTitle.textContent || 'Entrenamiento', 30, 45);
-  g.font = '16px system-ui';
-  g.fillStyle = '#aaa';
-  g.fillText(new Date().toLocaleString() + '  |  79 kg', 30, 72);
-
-  const stats = [
-    ['Potencia media', (avgPowerEl.textContent || '--') + ' W'],
-    ['Distancia est.', (distanceEl.textContent || '0') + ' km'],
-    ['Vel. media', (avgSpeedEl.textContent || '0') + ' km/h'],
-    ['Tiempo', totalTimeEl.textContent || '0:00'],
-    ['FC', (hrEl.textContent || '--') + ' bpm']
-  ];
-  stats.forEach((s, i) => {
-    g.fillStyle = '#2ecc71';
-    g.font = 'bold 20px system-ui';
-    g.fillText(s[1], 30, 120 + i * 36);
-    g.fillStyle = '#888';
-    g.font = '15px system-ui';
-    g.fillText(s[0], 200, 120 + i * 36);
-  });
-
-  // Chart area
-  g.strokeStyle = '#333';
-  g.strokeRect(30, 320, 940, 400);
-  g.fillStyle = '#888';
-  g.font = '13px system-ui';
-  g.fillText('Naranja = objetivo planificado    Verde = potencia real', 30, 745);
-
-  if (powerHistory.length > 2 || targetHistory.length > 2) {
-    const allVals = [...powerHistory, ...targetHistory].filter(v => v > 0);
-    const maxP = Math.max(140, ...allVals);
-    const len = Math.max(powerHistory.length, targetHistory.length, 2);
-    const sx = 900 / (len - 1);
-    g.lineWidth = 2.5;
-    if (targetHistory.length > 1) {
-      g.strokeStyle = '#f39c12';
-      g.beginPath();
-      targetHistory.forEach((v, i) => {
-        const x = 50 + i * sx;
-        const y = 690 - (v / maxP) * 350;
-        i ? g.lineTo(x, y) : g.moveTo(x, y);
-      });
-      g.stroke();
-    }
-    if (powerHistory.length > 1) {
-      g.strokeStyle = '#2ecc71';
-      g.beginPath();
-      powerHistory.forEach((v, i) => {
-        const x = 50 + i * sx;
-        const y = 690 - (v / maxP) * 350;
-        i ? g.lineTo(x, y) : g.moveTo(x, y);
-      });
-      g.stroke();
-    }
-  }
-
-  const a = document.createElement('a');
-  a.download = 'entreno_' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.jpg';
-  a.href = c.toDataURL('image/jpeg', 0.93);
-  a.click();
-  log('Resumen JPG descargado');
-};
-
-toggleLogBtn.onclick = () => {
-  logEl.classList.toggle('show');
-  toggleLogBtn.textContent = logEl.classList.contains('show') ? 'Ocultar log' : 'Mostrar log';
-};
-
-function tick() {
-  if (paused) return;
+function secondStep() {
+  const p = livePower(), h = liveHR(), step = workout[currentIndex];
   elapsed++;
   remaining--;
-  const tm = Math.floor(elapsed / 60), ts = elapsed % 60;
-  totalTimeEl.textContent = tm + ':' + String(ts).padStart(2, '0');
+
+  // estadísticas
+  if (p > 0) { powerSum += p; powerCount++; }
+  powerMax = Math.max(powerMax, p);
+  energyJ += p;
+  if (h > 0) { hrSum += h; hrCount++; hrMax = Math.max(hrMax, h); }
+  const v = wattsToSpeedKmh(p);
+  if (v > 0) { speedSum += v; speedCount++; distanceKm += v / 3600; }
+
+  samples.push({ s: elapsed, p, hr: h, tgt: step.t, step: step.n, v, dist: distanceKm });
+  const b = Math.min(CHART_BINS - 1, Math.floor(((elapsed - 0.5) / totalPlanned) * CHART_BINS));
+  bins[b].sum += p; bins[b].n++;
+
+  // pantalla
+  totalTimeEl.textContent = fmtTime(elapsed);
+  avgPowerEl.textContent = powerCount ? Math.round(powerSum / powerCount) : '--';
+  hrStatsEl.textContent = hrCount ? Math.round(hrSum / hrCount) + ' / ' + hrMax : '--';
+  speedEl.textContent = v.toFixed(1);
+  avgSpeedEl.textContent = speedCount ? (speedSum / speedCount).toFixed(1) : '0.0';
+  distanceEl.textContent = distanceKm.toFixed(2);
+  if (!p) powerEl.textContent = '--';
+  if (!h && hrEl.textContent !== '--') hrEl.textContent = '--';
+
+  // aviso 3-2-1 antes de cambiar de intervalo
+  if (remaining > 0 && remaining <= 3) beep(660, 0.12, 0.2);
+
   if (remaining <= 0) {
     currentIndex++;
-    if (currentIndex >= workout.length) {
-      clearInterval(timerInterval); timerInterval = null;
-      targetEl.textContent = 'FIN'; timerEl.textContent = '00:00';
-      statusEl.textContent = 'Terminado';
-      startBtn.disabled = false;
-      pauseBtn.disabled = true;
-      summaryBtn.disabled = false;
-      emailBtn.disabled = false;
-      log('Fin');
-      return;
-    }
+    if (currentIndex >= workout.length) { finishSession(false); return; }
     remaining = workout[currentIndex].d;
     updateStep();
   }
-  const m = Math.floor(remaining / 60), s = remaining % 60;
-  timerEl.textContent = m + ':' + String(s).padStart(2, '0');
+  timerEl.textContent = fmtTime(remaining);
+  drawChart();
 }
 
 function updateStep() {
-  playBeep();
+  beep();
   const step = workout[currentIndex];
   targetEl.textContent = step.t;
   updatePowerColor();
@@ -591,6 +849,215 @@ function updateStep() {
     el.classList.toggle('past', i < currentIndex);
   });
 }
+
+startBtn.onclick = () => {
+  if (!workout.length || running || !powerConnected) return;
+  resetStats();
+  setExportButtons(false);
+  startedAt = new Date();
+  currentIndex = 0;
+  remaining = workout[0].d;
+  running = true; paused = false;
+  lastTs = performance.now();
+  loopHandle = setInterval(loop, 250);
+  updateStep();
+  timerEl.textContent = fmtTime(remaining);
+  updateStartAvailability();
+  pauseBtn.disabled = false;
+  pauseBtn.textContent = 'Pausa';
+  stopBtn.disabled = false;
+  sessionSelect.disabled = true;
+  ftpInput.disabled = true;
+  keepAwake();
+  setStatus('En curso');
+  drawChart();
+  log('Iniciado');
+};
+
+pauseBtn.onclick = () => {
+  if (!running) return;
+  paused = !paused;
+  pauseBtn.textContent = paused ? 'Reanudar' : 'Pausa';
+  setStatus(paused ? 'Pausado' : 'En curso');
+  log(paused ? 'Pausado' : 'Reanudado');
+};
+
+stopBtn.onclick = () => {
+  if (!running) return;
+  if (current.kind !== 'ramp' && !confirm('¿Terminar la sesión ahora? Podrás guardar el resumen igual.')) return;
+  finishSession(true);
+};
+
+function finishSession(early) {
+  running = false; paused = false;
+  finishedEarly = early;
+  clearInterval(loopHandle); loopHandle = null;
+  releaseAwake();
+  targetEl.textContent = 'FIN';
+  timerEl.textContent = '0:00';
+  setStatus(early && current.kind !== 'ramp' ? 'Terminada antes de tiempo' : 'Terminada');
+  pauseBtn.disabled = true;
+  pauseBtn.textContent = 'Pausa';
+  stopBtn.disabled = true;
+  sessionSelect.disabled = false;
+  ftpInput.disabled = false;
+  updateStartAvailability();
+  setExportButtons(samples.length > 0);
+  if (!early) beep(1046, 0.5);
+  drawChart();
+  log((early ? 'Terminada antes: ' : 'Fin: ') + fmtTime(elapsed));
+  if (current.kind === 'ramp') rampResult();
+}
+
+// mejor promedio de 60 s → FTP = 75%
+function rampResult() {
+  let best = 0, sum = 0;
+  for (let i = 0; i < samples.length; i++) {
+    sum += samples[i].p;
+    if (i >= 60) sum -= samples[i - 60].p;
+    if (i >= 59) best = Math.max(best, sum / 60);
+  }
+  if (!best) { setStatus('Test muy corto para calcular FTP', true); return; }
+  const est = Math.round(best * 0.75);
+  setStatus(`Mejor minuto: ${Math.round(best)} W → FTP estimado: ${est} W`);
+  log('Ramp test: mejor 1 min ' + Math.round(best) + ' W, FTP ' + est + ' W');
+  setTimeout(() => {
+    if (confirm(`Mejor minuto: ${Math.round(best)} W\nFTP estimado: ${est} W\n\n¿Usar ${est} W como tu FTP para todo el plan?`)) setFTP(est, 'ramp test');
+  }, 300);
+}
+
+// ---------- resumen ----------
+function summaryStats() {
+  return {
+    avgP: powerCount ? Math.round(powerSum / powerCount) : 0,
+    maxP: powerMax,
+    kj: Math.round(energyJ / 1000),
+    avgHR: hrCount ? Math.round(hrSum / hrCount) : 0,
+    maxHR: hrMax,
+    dist: distanceKm,
+    avgV: speedCount ? speedSum / speedCount : 0,
+    time: elapsed
+  };
+}
+
+function buildSummaryCanvas() {
+  const st = summaryStats();
+  const c = document.createElement('canvas');
+  c.width = 1000; c.height = 800;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0d0d0d';
+  g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#fff';
+  g.font = 'bold 26px system-ui';
+  g.fillText(current.name, 30, 45);
+  g.font = '16px system-ui';
+  g.fillStyle = '#aaa';
+  g.fillText((startedAt || new Date()).toLocaleString() + '  |  ' + RIDER_KG + ' kg  |  FTP ' + FTP + ' W' +
+    (finishedEarly && current.kind !== 'ramp' ? '  |  terminada antes (' + fmtTime(st.time) + ' de ' + fmtTime(totalPlanned) + ')' : ''), 30, 72);
+
+  const rows = [
+    ['Potencia media', st.avgP + ' W'],
+    ['Potencia máxima', st.maxP + ' W'],
+    ['Trabajo', st.kj + ' kJ  (≈ ' + st.kj + ' kcal)'],
+    ['Tiempo', fmtTime(st.time)],
+    ['FC media / máx', st.avgHR ? st.avgHR + ' / ' + st.maxHR + ' bpm' : '--'],
+    ['Distancia est.', st.dist.toFixed(2) + ' km'],
+    ['Vel. media est.', st.avgV.toFixed(1) + ' km/h']
+  ];
+  rows.forEach((r, i) => {
+    const col = i < 4 ? 0 : 1, row = i < 4 ? i : i - 4;
+    const x = 30 + col * 480, y = 120 + row * 38;
+    g.fillStyle = '#2ecc71';
+    g.font = 'bold 22px system-ui';
+    g.fillText(r[1], x, y);
+    g.fillStyle = '#888';
+    g.font = '15px system-ui';
+    g.fillText(r[0], x + 230, y);
+  });
+
+  drawPlot(g, 30, 300, 940, 430, { lw: 3, font: 13, bg: '#141414' });
+  g.fillStyle = '#888';
+  g.font = '13px system-ui';
+  g.fillText('Naranja = objetivo planificado    Verde = potencia real    Eje horizontal = sesión completa (' + fmtTime(totalPlanned) + ')', 30, 760);
+  return c;
+}
+
+function downloadSummary() {
+  return new Promise(resolve => {
+    buildSummaryCanvas().toBlob(blob => {
+      download('rodillo_' + fileStamp() + '.jpg', blob);
+      log('Resumen JPG descargado');
+      resolve();
+    }, 'image/jpeg', 0.93);
+  });
+}
+summaryBtn.onclick = () => downloadSummary();
+
+emailBtn.onclick = async () => {
+  const st = summaryStats();
+  await downloadSummary();
+  const subject = encodeURIComponent('Resumen rodillo - ' + current.name);
+  const body = encodeURIComponent(
+    'Sesión: ' + current.name + (finishedEarly ? ' (terminada antes)' : '') + '\n' +
+    'Fecha: ' + (startedAt || new Date()).toLocaleString() + '\n' +
+    'Tiempo: ' + fmtTime(st.time) + '\n' +
+    'Potencia media / máx: ' + st.avgP + ' / ' + st.maxP + ' W\n' +
+    'Trabajo: ' + st.kj + ' kJ\n' +
+    'FC media / máx: ' + (st.avgHR ? st.avgHR + ' / ' + st.maxHR + ' bpm' : '--') + '\n' +
+    'Distancia est.: ' + st.dist.toFixed(2) + ' km\n' +
+    'Vel. media est.: ' + st.avgV.toFixed(1) + ' km/h\n\n' +
+    '(Adjunta el JPG del resumen que se descargó)'
+  );
+  // se abre el correo después de la descarga para que no la interrumpa
+  setTimeout(() => { window.location.href = 'mailto:' + EMAIL_TO + '?subject=' + subject + '&body=' + body; }, 700);
+  log('Correo preparado');
+};
+
+// ---------- exportar ----------
+csvBtn.onclick = () => {
+  const head = 'segundo,tiempo,potencia_w,fc_bpm,objetivo_w,intervalo,vel_est_kmh,dist_est_km';
+  const lines = samples.map(r => [
+    r.s, fmtTime(r.s), r.p, r.hr || '', r.tgt, '"' + r.step + '"', r.v.toFixed(1), r.dist.toFixed(3)
+  ].join(','));
+  download('rodillo_' + fileStamp() + '.csv',
+    new Blob(['﻿' + head + '\n' + lines.join('\n')], { type: 'text/csv;charset=utf-8' }));
+  log('CSV exportado (' + samples.length + ' filas)');
+};
+
+tcxBtn.onclick = () => {
+  const st = summaryStats();
+  const t0 = (startedAt || new Date()).getTime();
+  const iso = ms => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const pts = samples.map(r =>
+    `<Trackpoint><Time>${iso(t0 + r.s * 1000)}</Time>` +
+    `<DistanceMeters>${(r.dist * 1000).toFixed(1)}</DistanceMeters>` +
+    (r.hr ? `<HeartRateBpm><Value>${r.hr}</Value></HeartRateBpm>` : '') +
+    `<Extensions><ns3:TPX><ns3:Speed>${(r.v / 3.6).toFixed(2)}</ns3:Speed><ns3:Watts>${r.p}</ns3:Watts></ns3:TPX></Extensions>` +
+    `</Trackpoint>`).join('\n');
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2" xmlns:ns3="http://www.garmin.com/xmlschemas/ActivityExtension/v2">
+<Activities><Activity Sport="Biking"><Id>${iso(t0)}</Id>
+<Lap StartTime="${iso(t0)}"><TotalTimeSeconds>${st.time}</TotalTimeSeconds><DistanceMeters>${(st.dist * 1000).toFixed(1)}</DistanceMeters>
+<Calories>${st.kj}</Calories>${st.avgHR ? `<AverageHeartRateBpm><Value>${st.avgHR}</Value></AverageHeartRateBpm><MaximumHeartRateBpm><Value>${st.maxHR}</Value></MaximumHeartRateBpm>` : ''}
+<Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod>
+<Track>
+${pts}
+</Track>
+<Extensions><ns3:LX><ns3:AvgWatts>${st.avgP}</ns3:AvgWatts><ns3:MaxWatts>${st.maxP}</ns3:MaxWatts></ns3:LX></Extensions>
+</Lap>
+<Notes>${current.name} (rodillo)</Notes>
+</Activity></Activities></TrainingCenterDatabase>`;
+  download('rodillo_' + fileStamp() + '.tcx', new Blob([xml], { type: 'application/vnd.garmin.tcx+xml' }));
+  log('TCX exportado');
+};
+
+toggleLogBtn.onclick = () => {
+  logEl.classList.toggle('show');
+  toggleLogBtn.textContent = logEl.classList.contains('show') ? 'Ocultar log' : 'Mostrar log';
+};
+
+// evita cerrar la pestaña por accidente en plena sesión
+window.addEventListener('beforeunload', e => { if (running) { e.preventDefault(); e.returnValue = ''; } });
 </script>
 </body>
 </html>
