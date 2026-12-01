@@ -651,13 +651,19 @@ let FTP = FTP_DEFAULT;
 try { const v = parseInt(localStorage.getItem('rodillo_ftp')); if (v >= 50 && v <= 500) FTP = v; } catch (e) {}
 const ftpInput = $('ftpInput');
 ftpInput.value = FTP;
-function setFTP(v, why) {
+function setFTP(v, why, keepSession = false) {
   v = Math.round(v);
   if (!(v >= 50 && v <= 500)) { alert('FTP fuera de rango (50–500 W)'); return; }
   FTP = v; ftpInput.value = v;
   try { localStorage.setItem('rodillo_ftp', String(v)); } catch (e) {}
   log('FTP = ' + v + ' W' + (why ? ' (' + why + ')' : ''));
-  if (!running) loadSession();
+  // después de un test no se recarga la sesión: así no se borran los datos ni se apagan los botones de exportar
+  if (keepSession) {
+    workoutTitle.textContent = current.name + ' · FTP actualizado a ' + FTP + ' W (aplica desde la próxima sesión)';
+    return;
+  }
+  if (!running && !samples.length) loadSession();
+  else if (!running) workoutTitle.textContent = current.name + ' · FTP ' + FTP + ' W (aplica al elegir la próxima sesión)';
 }
 $('ftpSaveBtn').onclick = () => setFTP(parseInt(ftpInput.value), 'manual');
 
@@ -1041,7 +1047,7 @@ function rampResult() {
   setStatus(`Mejor minuto: ${Math.round(best)} W → FTP estimado: ${est} W`);
   log('Ramp test: mejor 1 min ' + Math.round(best) + ' W, FTP ' + est + ' W');
   setTimeout(() => {
-    if (confirm(`Mejor minuto: ${Math.round(best)} W\nFTP estimado: ${est} W\n\n¿Usar ${est} W como tu FTP para todo el plan?`)) setFTP(est, 'ramp test');
+    if (confirm(`Mejor minuto: ${Math.round(best)} W\nFTP estimado: ${est} W\n\n¿Usar ${est} W como tu FTP para todo el plan?`)) setFTP(est, 'ramp test', true);
   }, 300);
 }
 
