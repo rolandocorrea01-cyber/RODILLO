@@ -22,6 +22,7 @@
   button.pause { background: #e67e22; }
   button.stop { background: #c0392b; }
   button.secondary { background: #444; }
+  button.ok { background: #1e7e46; }
   .run button { padding: 10px 26px; font-weight: 600; }
   select { background: #222; max-width: 100%; }
   select:disabled { opacity: 0.5; }
@@ -94,6 +95,7 @@
   <button id="startBtn" disabled title="Conecta primero el potenciómetro">Iniciar</button>
   <button id="pauseBtn" class="pause" disabled>Pausa</button>
   <button id="stopBtn" class="stop" disabled>Terminar</button>
+  <button id="bitacoraBtn" class="ok" style="display:none">Ver en Bitácora</button>
 </div>
 
 <div class="hero">
@@ -139,8 +141,10 @@
   <div class="exports">
     <button id="summaryBtn" class="secondary" disabled>Resumen JPG</button>
     <button id="emailBtn" class="secondary" disabled>Enviar por correo</button>
+    <button id="fitBtn" class="ok" disabled title="Para la Bitácora, Garmin Connect y Strava">Exportar FIT (Bitácora)</button>
     <button id="csvBtn" class="secondary" disabled>Exportar CSV</button>
     <button id="tcxBtn" class="secondary" disabled>Exportar TCX</button>
+    <button id="restoreBtn" class="secondary" style="display:none">Recuperar última sesión</button>
     <button id="toggleLogBtn" class="secondary">Mostrar log</button>
   </div>
   <div id="log"></div>
@@ -433,7 +437,7 @@ const sessionSelect = $('sessionSelect');
 const connectPowerBtn = $('connectPowerBtn'), connectHRBtn = $('connectHRBtn');
 const startBtn = $('startBtn'), pauseBtn = $('pauseBtn'), stopBtn = $('stopBtn');
 const summaryBtn = $('summaryBtn'), emailBtn = $('emailBtn');
-const csvBtn = $('csvBtn'), tcxBtn = $('tcxBtn'), toggleLogBtn = $('toggleLogBtn');
+const csvBtn = $('csvBtn'), tcxBtn = $('tcxBtn'), toggleLogBtn = $('toggleLogBtn'), fitBtn = $('fitBtn'), restoreBtn = $('restoreBtn');
 
 function log(m) {
   logEl.innerHTML += `[${new Date().toLocaleTimeString()}] ${m}<br>`;
@@ -638,7 +642,7 @@ function resetStats() {
 }
 
 function setExportButtons(enabled) {
-  [summaryBtn, emailBtn, csvBtn, tcxBtn].forEach(b => b.disabled = !enabled);
+  [summaryBtn, emailBtn, csvBtn, tcxBtn, fitBtn].forEach(b => b.disabled = !enabled);
 }
 
 function updateStartAvailability() {
@@ -924,6 +928,8 @@ function secondStep() {
   if (!p) powerEl.textContent = '--';
   if (!h && hrEl.textContent !== '--') hrEl.textContent = '--';
 
+  if (elapsed % 30 === 0) saveLastSession(false);
+
   // aviso 3-2-1 antes de cambiar de intervalo
   if (remaining > 0 && remaining <= 3) beep(660, 0.12, 0.2);
 
@@ -980,6 +986,8 @@ startBtn.onclick = () => {
   stopBtn.disabled = false;
   sessionSelect.disabled = true;
   document.body.classList.add('running');
+  bitacoraBtn.style.display = 'none';
+  sentStamp = null;
   $('power3s').textContent = '\u00a0';
   ftpInput.disabled = true;
   keepAwake();
@@ -1024,6 +1032,9 @@ function finishSession(early) {
   if (!early) beep(1046, 0.5);
   drawChart();
   log((early ? 'Terminada antes: ' : 'Fin: ') + fmtTime(elapsed));
+  saveLastSession(true);
+  if (elapsed >= 300) sendToBitacora();
+  bitacoraBtn.style.display = samples.length ? '' : 'none';
   if (elapsed >= 60) {
     const ok = current.kind === 'ramp' || elapsed >= totalPlanned * 0.8;
     hist.push({ d: dayKey(startedAt), id: sessionSelect.value, min: Math.round(elapsed / 60), ok,
@@ -1174,6 +1185,147 @@ ${pts}
 </Activity></Activities></TrainingCenterDatabase>`;
   download('rodillo_' + fileStamp() + '.tcx', new Blob([xml], { type: 'application/vnd.garmin.tcx+xml' }));
   log('TCX exportado');
+};
+
+
+// ---------- guardar / recuperar la última sesión (sobrevive a recargar la página) ----------
+const LAST_KEY = 'rodillo_last';
+function saveLastSession(done) {
+  if (!samples.length) return;
+  try {
+    localStorage.setItem(LAST_KEY, JSON.stringify({
+      v: 1, done, id: sessionSelect.value, name: current.name, kind: current.kind,
+      startedAt: (startedAt || new Date()).toISOString(), ftp: FTP, finishedEarly,
+      workout, samples: samples.map(r => [r.s, r.p, r.hr, r.tgt, r.step, +r.v.toFixed(2), +r.dist.toFixed(4)])
+    }));
+  } catch (e) { log('No se pudo guardar la sesión: ' + e.message); }
+}
+function readLastSession() {
+  try { const o = JSON.parse(localStorage.getItem(LAST_KEY)); return o && o.samples && o.samples.length ? o : null; }
+  catch (e) { return null; }
+}
+function restoreLastSession() {
+  const o = readLastSession();
+  if (!o || running) return;
+  current = { name: o.name, kind: o.kind || 'normal', steps: o.workout };
+  workout = o.workout;
+  totalPlanned = workout.reduce((a, x) => a + x.d, 0);
+  resetStats();
+  startedAt = new Date(o.startedAt);
+  finishedEarly = !!o.finishedEarly;
+  samples = o.samples.map(a => ({ s: a[0], p: a[1], hr: a[2], tgt: a[3], step: a[4], v: a[5], dist: a[6] }));
+  for (const r of samples) {
+    if (r.p > 0) { powerSum += r.p; powerCount++; }
+    powerMax = Math.max(powerMax, r.p); energyJ += r.p;
+    if (r.hr > 0) { hrSum += r.hr; hrCount++; hrMax = Math.max(hrMax, r.hr); }
+    if (r.v > 0) { speedSum += r.v; speedCount++; }
+  }
+  elapsed = samples[samples.length - 1].s;
+  distanceKm = samples[samples.length - 1].dist;
+  workoutTitle.textContent = o.name + ' · recuperada (' + startedAt.toLocaleString() + ')';
+  totalTimeEl.textContent = fmtTime(elapsed);
+  avgPowerEl.textContent = powerCount ? Math.round(powerSum / powerCount) : '--';
+  hrStatsEl.textContent = hrCount ? Math.round(hrSum / hrCount) + ' / ' + hrMax : '--';
+  distanceEl.textContent = distanceKm.toFixed(2);
+  avgSpeedEl.textContent = speedCount ? (speedSum / speedCount).toFixed(1) : '0.0';
+  targetEl.textContent = 'FIN';
+  renderWorkout(); renderStructure(); drawChart();
+  setExportButtons(true);
+  setStatus('Sesión recuperada: ya puedes exportarla');
+  bitacoraBtn.style.display = '';
+  log('Recuperada: ' + o.name + ', ' + samples.length + ' s');
+}
+restoreBtn.onclick = restoreLastSession;
+(function offerRestore() {
+  const o = readLastSession();
+  if (!o) return;
+  restoreBtn.style.display = '';
+  restoreBtn.textContent = 'Recuperar última sesión (' + new Date(o.startedAt).toLocaleDateString('es') + ' · ' + Math.round(o.samples.length / 60) + ' min)';
+  if (!o.done) setStatus('Hay una sesión sin terminar guardada: ábrela en “Detalle… y exportar”', true);
+})();
+
+// ---------- exportar FIT (actividad de ciclismo bajo techo) ----------
+const FIT_EPOCH = 631065600;   // 31 dic 1989 UTC
+const CRC_T = [0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401, 0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400];
+function fitCrc(bytes, crc = 0) {
+  for (const b of bytes) {
+    let tmp = CRC_T[crc & 0xF]; crc = (crc >> 4) & 0x0FFF; crc = crc ^ tmp ^ CRC_T[b & 0xF];
+    tmp = CRC_T[crc & 0xF]; crc = (crc >> 4) & 0x0FFF; crc = crc ^ tmp ^ CRC_T[(b >> 4) & 0xF];
+  }
+  return crc;
+}
+function buildFit() {
+  const out = [];
+  const u8 = v => out.push(v & 0xFF);
+  const u16 = v => { u8(v); u8(v >> 8); };
+  const u32 = v => { u16(v & 0xFFFF); u16(Math.floor(v / 65536)); };
+  const SIZE = { 0x00: 1, 0x02: 1, 0x84: 2, 0x86: 4, 0x8C: 4 };
+  const W = { 0x00: u8, 0x02: u8, 0x84: u16, 0x86: u32, 0x8C: u32 };
+  const defs = {};
+  function define(local, global, fields) {      // fields: [num, baseType]
+    defs[local] = fields;
+    u8(0x40 | local); u8(0); u8(0); u16(global); u8(fields.length);
+    for (const [num, bt] of fields) { u8(num); u8(SIZE[bt]); u8(bt); }
+  }
+  function data(local, values) {
+    u8(local);
+    defs[local].forEach(([, bt], i) => W[bt](values[i]));
+  }
+  const st = summaryStats();
+  const t0 = Math.floor((startedAt || new Date()).getTime() / 1000) - FIT_EPOCH;
+  const tEnd = t0 + st.time;
+  const kcal = st.kj;                       // kJ mecánicos ≈ kcal metabólicas
+  const HR = h => h > 0 ? h : 0xFF;
+
+  define(0, 0, [[0, 0x00], [1, 0x84], [2, 0x84], [3, 0x8C], [4, 0x86]]);           // file_id
+  data(0, [4, 255, 0, 12345, t0]);
+  define(1, 21, [[253, 0x86], [0, 0x00], [1, 0x00]]);                               // event
+  data(1, [t0, 0, 0]);
+  define(2, 20, [[253, 0x86], [7, 0x84], [3, 0x02], [5, 0x86], [6, 0x84]]);        // record
+  for (const r of samples) data(2, [t0 + r.s, r.p, HR(r.hr), Math.round(r.dist * 100000), Math.round(r.v / 3.6 * 1000)]);
+  data(1, [tEnd, 0, 4]);
+  const common = [[253, 0x86], [2, 0x86], [7, 0x86], [8, 0x86], [9, 0x86], [11, 0x84]];
+  define(3, 19, [...common, [19, 0x84], [20, 0x84], [15, 0x02], [16, 0x02], [0, 0x00], [1, 0x00], [25, 0x00]]); // lap
+  const base = [tEnd, t0, st.time * 1000, st.time * 1000, Math.round(st.dist * 100000), kcal];
+  data(3, [...base, st.avgP, st.maxP, HR(st.avgHR), HR(st.maxHR), 9, 1, 2]);
+  define(4, 18, [...common, [20, 0x84], [21, 0x84], [16, 0x02], [17, 0x02], [0, 0x00], [1, 0x00], [5, 0x00], [6, 0x00], [25, 0x84], [26, 0x84]]); // session
+  data(4, [...base, st.avgP, st.maxP, HR(st.avgHR), HR(st.maxHR), 8, 1, 2, 6, 0, 1]);
+  define(5, 34, [[253, 0x86], [0, 0x86], [1, 0x84], [2, 0x00], [3, 0x00], [4, 0x00], [5, 0x86]]); // activity
+  data(5, [tEnd, st.time * 1000, 1, 0, 26, 1, tEnd - new Date().getTimezoneOffset() * 60]);
+
+  const hdr = [14, 0x10, 0x54, 0x08, 0, 0, 0, 0, 0x2E, 0x46, 0x49, 0x54];      // ".FIT", perfil 21.48
+  const n = out.length;
+  hdr[4] = n & 0xFF; hdr[5] = (n >> 8) & 0xFF; hdr[6] = (n >> 16) & 0xFF; hdr[7] = (n >> 24) & 0xFF;
+  const hcrc = fitCrc(hdr);
+  const head = [...hdr, hcrc & 0xFF, hcrc >> 8];
+  const crc = fitCrc(out, fitCrc(head));
+  return new Uint8Array([...head, ...out, crc & 0xFF, crc >> 8]);
+}
+// ---------- enviar a la Bitácora (misma página web → comparten almacenamiento) ----------
+const INBOX_KEY = 'rodillo_inbox';
+let sentStamp = null;
+function sendToBitacora() {
+  if (!samples.length) return false;
+  const stamp = (startedAt || new Date()).toISOString();
+  if (sentStamp === stamp) return true;            // ya enviada
+  try {
+    const bytes = buildFit();
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    const inbox = JSON.parse(localStorage.getItem(INBOX_KEY) || '[]').filter(x => x.stamp !== stamp);
+    inbox.push({ stamp, name: 'rodillo_' + fileStamp() + '.fit', b64: btoa(bin) });
+    localStorage.setItem(INBOX_KEY, JSON.stringify(inbox.slice(-10)));
+    sentStamp = stamp;
+    log('Sesión enviada a la Bitácora');
+    return true;
+  } catch (e) { log('No se pudo enviar a la Bitácora: ' + e.message); return false; }
+}
+const bitacoraBtn = $('bitacoraBtn');
+bitacoraBtn.onclick = () => { sendToBitacora(); window.open('bitacora.html', 'bitacora'); };
+
+fitBtn.onclick = () => {
+  download('rodillo_' + fileStamp() + '.fit', new Blob([buildFit()], { type: 'application/octet-stream' }));
+  log('FIT exportado (' + samples.length + ' registros)');
 };
 
 toggleLogBtn.onclick = () => {
