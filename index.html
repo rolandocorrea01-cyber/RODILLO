@@ -162,23 +162,29 @@ const STALE_MS = 3000;       // potencia/FC sin datos por más de esto = 0
 const FTP_DEFAULT = 125;            // se reemplaza con el resultado del ramp test
 const PLAN_START = new Date(2026, 10, 30);   // lunes 30 nov 2026 (semana 1)
 
-// ---- bloques (4 semanas: 3 de carga + 1 de descarga, salvo pico/transición) ----
-// tipo: base | build | spec | peak | trans ; L = nivel de progresión ; test = martes semana 1
+// ---- perfil tomado de la Bitácora (récords de por vida) ----
+// 20 min 182 W · 1 h 130 W · 2 h 101 W → la potencia cae mucho después de 20 min:
+// el límite es la base aeróbica/resistencia, no la potencia corta (5 s 666 W).
+// Por eso el año prioriza base larga, progresión lenta y constancia.
+const PERFIL = { p5s: 666, p1m: 304, p5m: 219, p20m: 182, p1h: 130, p2h: 101 };
+
+// ---- bloques (4 semanas: 3 de carga + 1 de descarga) ----
+// tipo: base | build | spec | trans ; L = nivel de progresión ; test = martes semana 1
 const BLOCKS = [
-  { name: 'Base 1',          type: 'base',  L: 1, weeks: 4, test: true },   // 30 nov – 27 dic (descarga en Navidad)
-  { name: 'Base 2',          type: 'base',  L: 2, weeks: 4 },               // 28 dic – 24 ene
-  { name: 'Base 3',          type: 'base',  L: 3, weeks: 4 },               // 25 ene – 21 feb (Carnaval)
-  { name: 'Construcción 1',  type: 'build', L: 1, weeks: 4, test: true },   // 22 feb – 21 mar
-  { name: 'Construcción 2',  type: 'build', L: 2, weeks: 4 },               // 22 mar – 18 abr
-  { name: 'Específico 1',    type: 'spec',  L: 1, weeks: 4 },               // 19 abr – 16 may
-  { name: 'Pico 1 (evento)', type: 'peak',  L: 1, weeks: 4 },               // 17 may – 13 jun  → evento sáb 12 jun
-  { name: 'Transición',      type: 'trans', L: 1, weeks: 2 },               // 14 – 27 jun
-  { name: 'Base 4',          type: 'base',  L: 2, weeks: 4, test: true },   // 28 jun – 25 jul
-  { name: 'Construcción 3',  type: 'build', L: 2, weeks: 4 },               // 26 jul – 22 ago
-  { name: 'Construcción 4',  type: 'build', L: 3, weeks: 4, test: true },   // 23 ago – 19 sep
-  { name: 'Específico 2',    type: 'spec',  L: 2, weeks: 4 },               // 20 sep – 17 oct
-  { name: 'Pico 2 (evento)', type: 'peak',  L: 2, weeks: 4 },               // 18 oct – 14 nov → evento sáb 13 nov
-  { name: 'Transición',      type: 'trans', L: 1, weeks: 2 },               // 15 – 28 nov
+  { name: 'Base aeróbica 1', type: 'base',  L: 1, weeks: 4, test: true },   // 30 nov – 27 dic (descarga en Navidad)
+  { name: 'Base aeróbica 2', type: 'base',  L: 2, weeks: 4 },               // 28 dic – 24 ene
+  { name: 'Base aeróbica 3', type: 'base',  L: 3, weeks: 4 },               // 25 ene – 21 feb
+  { name: 'Base aeróbica 4', type: 'base',  L: 4, weeks: 4, test: true },   // 22 feb – 21 mar
+  { name: 'Base aeróbica 5', type: 'base',  L: 5, weeks: 4 },               // 22 mar – 18 abr
+  { name: 'Construcción 1',  type: 'build', L: 1, weeks: 4, test: true },   // 19 abr – 16 may
+  { name: 'Construcción 2',  type: 'build', L: 2, weeks: 4 },               // 17 may – 13 jun
+  { name: 'Recuperación',    type: 'trans', L: 1, weeks: 2 },               // 14 – 27 jun
+  { name: 'Base aeróbica 6', type: 'base',  L: 4, weeks: 4, test: true },   // 28 jun – 25 jul
+  { name: 'Base aeróbica 7', type: 'base',  L: 5, weeks: 4 },               // 26 jul – 22 ago
+  { name: 'Construcción 3',  type: 'build', L: 2, weeks: 4, test: true },   // 23 ago – 19 sep
+  { name: 'Construcción 4',  type: 'build', L: 3, weeks: 4 },               // 20 sep – 17 oct
+  { name: 'Consolidación',   type: 'spec',  L: 1, weeks: 4 },               // 18 oct – 14 nov
+  { name: 'Recuperación',    type: 'trans', L: 1, weeks: 2 },               // 15 – 28 nov
   { name: 'Base invernal',   type: 'base',  L: 1, weeks: 5, test: true }    // 29 nov 2027 – 2 ene 2028
 ];
 
@@ -223,71 +229,82 @@ function overUnders(sets, cycles, recMin) {
   return out;
 }
 const pick = (tbl, L, w) => tbl[Math.min(L, tbl.length) - 1][w - 1];
+const MAX_WEEKDAY_MIN = 60;   // entre semana, máximo 1 h por sesión
+function fill60(steps) {      // completa con Z2 (antes del enfriamiento) hasta la hora
+  const total = steps.reduce((a, s) => a + s.d, 0) / 60;
+  const extra = Math.floor(MAX_WEEKDAY_MIN - total);
+  if (extra < 3) return steps;
+  const i = steps.findIndex(s => s.n === 'Enfriamiento');
+  const at = i < 0 ? steps.length : i;
+  return [...steps.slice(0, at), ...z2(extra), ...steps.slice(at)];
+}
 
 // ---- biblioteca por tipo de bloque ----
 const LIB = {
+  // Todas las sesiones de carga caben en 60 min: fill60() completa con Z2 hasta la hora.
   base: {
-    tue(L, w) {
+    tue(L, w) {   // tempo moderado, sube poco a poco
       const [n, m, p, r] = pick([
-        [[3, 8, 80, 4], [3, 10, 80, 4], [3, 12, 82, 4]],
-        [[3, 12, 82, 4], [3, 14, 83, 4], [2, 20, 84, 5]],
-        [[2, 20, 85, 5], [2, 22, 86, 5], [2, 25, 86, 5]]], L, w);
+        [[2, 8, 78, 4], [2, 10, 78, 4], [2, 12, 78, 4]],
+        [[2, 12, 80, 4], [2, 14, 80, 4], [2, 15, 80, 4]],
+        [[3, 10, 82, 3], [2, 18, 82, 4], [3, 11, 82, 3]],
+        [[2, 18, 83, 4], [3, 12, 83, 3], [2, 20, 83, 4]],
+        [[2, 20, 84, 4], [3, 13, 84, 2], [1, 40, 82, 0]]], L, w);
       return { title: `Tempo ${n}×${m}`, steps: [...WU(), ...reps('Tempo', n, m, p, r), ...CD()] };
     },
-    wed(L, w) {
-      const min = pick([[50, 55, 60], [55, 60, 65], [60, 65, 70]], L, w);
-      return { title: `Resistencia Z2 ${min + 10} min`, steps: [...WU(), ...z2(min), ...CD(0) ] };
+    wed(L) {     // siempre 60 min; progresa subiendo un poco la intensidad dentro de Z2
+      const pct = [63, 65, 67, 68, 70][L - 1];
+      return { title: `Resistencia Z2 60 min (${pct}%)`, steps: [...WU(), ...z2(50, pct)] };
     },
     thu(L, w) {
       const [n, m, p, r] = pick([
-        [[3, 8, 88, 4], [3, 10, 88, 4], [3, 12, 89, 4]],
-        [[3, 12, 89, 4], [4, 10, 90, 3], [3, 15, 90, 5]],
-        [[2, 20, 90, 5], [3, 15, 91, 4], [2, 25, 90, 5]]], L, w);
-      return { title: `Sweet Spot ${n}×${m}`, steps: [...WU(), ...reps('Sweet Spot', n, m, p, r), ...sprints(4), ...CD()] };
+        [[3, 6, 86, 4], [3, 8, 87, 4], [3, 10, 88, 4]],
+        [[3, 10, 88, 4], [3, 11, 88, 3], [2, 15, 89, 5]],
+        [[2, 15, 89, 4], [3, 11, 89, 3], [2, 18, 89, 4]],
+        [[2, 18, 90, 4], [3, 12, 90, 3], [2, 20, 90, 4]],
+        [[2, 20, 91, 3], [3, 13, 91, 2], [2, 21, 91, 3]]], L, w);
+      return { title: `Sweet Spot ${n}×${m}`, steps: [...WU(), ...reps('Sweet Spot', n, m, p, r), ...CD()] };
     }
   },
   build: {
     tue(L, w) {
       const [n, m, p, r] = pick([
-        [[3, 10, 95, 5], [3, 12, 95, 5], [4, 10, 96, 4]],
-        [[3, 12, 96, 5], [2, 20, 95, 6], [3, 15, 96, 5]],
-        [[2, 20, 97, 6], [3, 15, 98, 5], [2, 25, 95, 6]]], L, w);
+        [[3, 8, 95, 4], [3, 10, 95, 4], [4, 8, 95, 3]],
+        [[3, 10, 96, 4], [2, 15, 95, 5], [3, 12, 95, 3]],
+        [[2, 18, 96, 4], [3, 12, 97, 3], [2, 20, 95, 4]]], L, w);
       return { title: `Umbral ${n}×${m}`, steps: [...WU(), ...reps('Umbral', n, m, p, r), ...CD()] };
     },
     wed(L, w) {
-      const [m, tm] = pick([[[15, 10], [15, 10], [15, 12]], [[15, 12], [15, 15], [15, 15]], [[15, 15], [15, 18], [15, 20]]], L, w);
-      return { title: `Resistencia + tempo 2×${tm}`, steps: [...WU(), ...z2(m), { n: 'Tempo 1/2', d: M(tm), p: 80 }, ...z2(10),
-        { n: 'Tempo 2/2', d: M(tm), p: 80 }, ...z2(m - 5), ...CD(0)] };
+      const tm = pick([[8, 10, 10], [10, 12, 12], [12, 15, 15]], L, w);
+      return { title: `Resistencia + tempo 2×${tm}`, steps: [...WU(), ...z2(5), { n: 'Tempo 1/2', d: M(tm), p: 80 }, ...z2(10),
+        { n: 'Tempo 2/2', d: M(tm), p: 80 }, ...CD()] };
     },
     thu(L, w) {
       const [n, m, p, r] = pick([
-        [[5, 3, 112, 3], [6, 3, 112, 3], [5, 4, 110, 4]],
-        [[5, 4, 112, 4], [6, 4, 112, 4], [4, 5, 110, 5]],
-        [[6, 4, 113, 4], [5, 5, 110, 5], [6, 5, 110, 5]]], L, w);
-      return { title: `VO2máx ${n}×${m}`, steps: [...WU(), { n: 'Activación', d: M(5), p: 75 }, ...reps('VO2máx', n, m, p, r, 50), ...CD(8)] };
+        [[4, 3, 106, 3], [5, 3, 106, 3], [5, 3, 108, 3]],
+        [[5, 3, 108, 3], [4, 4, 106, 4], [5, 4, 106, 4]],
+        [[5, 4, 108, 4], [5, 4, 107, 3], [4, 5, 106, 4]]], L, w);
+      return { title: `VO2máx ${n}×${m}`, steps: [...WU(), { n: 'Activación', d: M(5), p: 75 }, ...reps('VO2máx', n, m, p, r, 50), ...CD()] };
     }
   },
   spec: {
     tue(L, w) {
-      const [s, c, r] = pick([[[3, 3, 5], [3, 4, 5], [3, 5, 5]], [[3, 4, 5], [3, 5, 5], [4, 4, 5]]], L, w);
+      const [s, c, r] = pick([[[3, 3, 4], [3, 4, 4], [2, 6, 5]]], L, w);
       return { title: `Over-unders ${s}×${c * 3} min`, steps: [...WU(), ...overUnders(s, c, r), ...CD()] };
     },
-    wed(L, w) {
-      const min = pick([[65, 70, 75], [70, 75, 80]], L, w);
-      return { title: `Resistencia Z2 ${min + 10} min`, steps: [...WU(), ...z2(min), ...CD(0)] };
+    wed() {
+      return { title: 'Resistencia Z2 60 min (70%)', steps: [...WU(), ...z2(50, 70)] };
     },
     thu(L, w) {
-      const [n, m, p, r] = pick([
-        [[2, 20, 90, 5], [2, 25, 90, 5], [3, 20, 90, 5]],
-        [[2, 25, 91, 5], [3, 20, 91, 5], [2, 30, 90, 6]]], L, w);
-      return { title: `Sweet Spot largo ${n}×${m}`, steps: [...WU(), ...reps('Sweet Spot', n, m, p, r), ...CD()] };
+      const [n, m, p, r] = pick([[[2, 20, 90, 4], [1, 40, 88, 0], [2, 21, 90, 3]]], L, w);
+      return { title: n === 1 ? `Sweet Spot continuo ${m} min` : `Sweet Spot largo ${n}×${m}`, steps: [...WU(), ...reps('Sweet Spot', n, m, p, r), ...CD()] };
     }
   },
   // descarga: semana 4 de cada bloque
   deload: {
     tue: () => ({ title: 'Descarga · Z2 con activaciones', steps: [...WU(), ...z2(10), ...reps('Activación', 3, 1, 100, 3), ...z2(10), ...CD()] }),
     wed: () => ({ title: 'Descarga · Recuperación 40 min', steps: [{ n: 'Recuperación activa', d: M(40), p: 55 }] }),
-    thu: () => ({ title: 'Descarga · Z2 + arranques', steps: [...WU(), ...z2(20, 62), ...sprints(4), ...CD()] })
+    thu: () => ({ title: 'Descarga · Z2 suave', steps: [...WU(), ...z2(30, 62), ...CD()] })
   },
   trans: {
     tue: () => ({ title: 'Transición · Libre suave (opcional)', steps: [{ n: 'Suave', d: M(45), p: 55 }] }),
@@ -324,24 +341,19 @@ const RAMP_TEST = () => {
 
 // ---- fines de semana (ruta) ----
 function weekendNote(type, w, L, isDeload) {
+  const dom = '<b>Dom:</b> 1.5–2 h Z2 suave; si llegas cargado, 1 h o descanso.';
   if (type === 'trans') return '<b>Sáb/Dom:</b> rodadas libres por sensación, sin reloj. Buen momento para gimnasio, natación o caminadora.';
-  if (isDeload) return '<b>Sáb:</b> 2 h Z2 tranquilo. <b>Dom:</b> 1–1.5 h muy suave o descanso.';
+  if (isDeload) return '<b>Sáb:</b> 2 h muy suave (55–65% FTP). <b>Dom:</b> descanso o 1 h suave.';
   if (type === 'base') {
-    const sat = [2.5, 3, 3.5][w - 1] + (L - 1) * 0.5;
-    return `<b>Sáb:</b> ${sat.toFixed(1).replace('.0', '')} h en Z2 (conversacional, 60–75% FTP), cadencia fluida en subidas. <b>Dom:</b> 1.5–2 h Z2.`;
+    const fin = (L >= 3 && w >= 2) ? ' Los últimos 20 min a tempo (76–85% FTP) para trabajar la resistencia a la fatiga.' : '';
+    return `<b>Sáb:</b> 2 h en Z2 constante (60–75% FTP, conversacional), sin picos en subidas.${fin} ${dom}`;
   }
-  if (type === 'build') return '<b>Sáb:</b> 3–4 h con 3×15 min a 85–90% FTP en subidas. <b>Dom:</b> 2 h Z2.';
-  if (type === 'spec') return '<b>Sáb:</b> 4–5 h simulando el evento: ritmo de fondo, comer 60–90 g de carbohidrato por hora y probar lo que usarás ese día. <b>Dom:</b> 2–2.5 h Z2 con 2×20 min de tempo.';
-  if (type === 'peak') return [
-    '<b>Sáb:</b> 4–4.5 h simulando el evento. <b>Dom:</b> 2 h Z2.',
-    '<b>Sáb:</b> 3–3.5 h con 2×20 min a ritmo de evento. <b>Dom:</b> 1.5–2 h Z2.',
-    '<b>Sáb:</b> 2.5 h con 3×10 min a ritmo de evento. <b>Dom:</b> 1.5 h suave.',
-    '<b>Sáb: EVENTO.</b> Sale con calma la primera hora y come desde el inicio. <b>Dom:</b> descanso o 45 min muy suave.'][w - 1];
+  if (type === 'build') return `<b>Sáb:</b> 2 h: 45 min Z2, 3×10 min a 85–90% FTP en subidas, resto Z2. ${dom}`;
+  if (type === 'spec') return `<b>Sáb:</b> 2 h con 2×20 min a 85–90% FTP, comiendo 60 g de carbohidrato por hora. ${dom}`;
   return '';
 }
 
-const RAIN_RIDE = () => ({ title: 'Ruta bajo techo (si llueve)', steps: [...WU(), ...z2(20), { n: 'Tempo 1/3', d: M(10), p: 80 },
-  ...z2(10), { n: 'Tempo 2/3', d: M(10), p: 80 }, ...z2(10), { n: 'Tempo 3/3', d: M(10), p: 80 }, ...z2(15), ...CD()] });
+const RAIN_RIDE = () => ({ title: 'Sábado bajo techo 2 h (si llueve)', steps: [...WU(), ...z2(80), { n: 'Tempo final', d: M(20), p: 80 }, ...CD(10)] });
 
 // ---- construir calendario ----
 const DAY_MS = 86400000;
@@ -371,7 +383,7 @@ const sessions = {};      // id → { name, steps(p), kind, date, week }
         else if (b.type === 'peak') s = peakSession(b.L, w, day);
         else if (b.type === 'trans') s = LIB.trans[day]();
         else if (isDeload) s = LIB.deload[day]();
-        else s = LIB[b.type][day](b.L, wInBlock);
+        else { s = LIB[b.type][day](b.L, wInBlock); s = { ...s, steps: fill60(s.steps) }; }
         const date = dateAdd(monday, DAYS[day]);
         const id = 'd' + dayKey(date);
         sessions[id] = { name: `${DAY_NAME[day]} ${fmtD(date)} · ${s.title}`, steps: s.steps, kind: s.kind || 'normal', date, week };
@@ -385,7 +397,7 @@ sessions.test = { name: 'Prueba 1 min', steps: [{ n: 'Prueba', d: 60, p: 60 }], 
 sessions.ramp = { name: 'Ramp test FTP', ...RAMP_TEST() };
 sessions.ramp.name = 'Ramp test FTP';
 sessions.rain = { name: 'Ruta bajo techo (si llueve)', ...RAIN_RIDE(), kind: 'normal' };
-sessions.rain.name = 'Ruta bajo techo (si llueve)';
+sessions.rain.name = 'Sábado bajo techo 2 h (si llueve)';
 
 function weekOf(date) {
   const days = Math.round((new Date(date.getFullYear(), date.getMonth(), date.getDate()) - PLAN_START) / DAY_MS);
@@ -502,35 +514,46 @@ function updatePowerColor() {
 }
 
 // Dibuja objetivo + potencia sobre el eje de tiempo de TODA la sesión
+let plotLeft = 0;   // ancho del margen de la escala (px del canvas) del último dibujo
 function drawPlot(g, x0, y0, w, h, opts = {}) {
   g.save();
   g.fillStyle = opts.bg || '#1a1a1a';
   g.fillRect(x0, y0, w, h);
-  g.strokeStyle = '#2a2a2a';
-  g.lineWidth = 1;
-  g.beginPath();
-  for (let i = 1; i < 5; i++) { const y = y0 + (h * i) / 5; g.moveTo(x0, y); g.lineTo(x0 + w, y); }
-  g.stroke();
   if (!workout.length) { g.restore(); return; }
 
   // potencia real agrupada para que haya como máximo ~1 punto por píxel
-  const group = Math.max(1, Math.ceil(totalPlanned / w));
+  const group = Math.max(1, Math.ceil(totalPlanned / (w * 0.9)));
   const pts = [];
   for (let i = 0; i < samples.length; i += group) {
     const chunk = samples.slice(i, i + group);
     pts.push({ s: chunk[chunk.length - 1].s - (chunk.length - 1) / 2, v: chunk.reduce((a, r) => a + r.p, 0) / chunk.length });
   }
   const maxP = Math.max(160, ...workout.map(s => s.t), ...pts.map(p => p.v)) * 1.08;
-  const X = sec => x0 + (sec / totalPlanned) * w;
-  const Y = v => y0 + h - (v / maxP) * (h - 6);
 
-  // escala de vatios
-  g.fillStyle = '#555';
-  g.font = (opts.font || 10) + 'px system-ui';
+  // escala de vatios en su propio margen, a la izquierda del área de la gráfica
+  const fs = opts.font || 10;
+  g.font = fs + 'px system-ui';
+  const labW = Math.ceil(g.measureText(Math.round(maxP) + ' W').width + fs);
+  const px = x0 + labW, pw = w - labW;
+  const X = sec => px + (sec / totalPlanned) * pw;
+  const Y = v => y0 + h - (v / maxP) * (h - 6);
+  g.fillStyle = '#777';
+  g.textAlign = 'right';
+  g.textBaseline = 'middle';
   for (let i = 1; i < 5; i++) {
     const v = Math.round(maxP * (5 - i) / 5);
-    g.fillText(v + 'W', x0 + 3, y0 + (h * i) / 5 - 2);
+    g.fillText(v + ' W', px - fs * 0.5, y0 + (h * i) / 5);
   }
+  g.textAlign = 'left';
+  g.textBaseline = 'alphabetic';
+  g.strokeStyle = '#2a2a2a';
+  g.lineWidth = 1;
+  g.beginPath();
+  for (let i = 1; i < 5; i++) { const y = y0 + (h * i) / 5; g.moveTo(px, y); g.lineTo(x0 + w, y); }
+  g.stroke();
+  g.strokeStyle = '#444';
+  g.beginPath(); g.moveTo(px, y0); g.lineTo(px, y0 + h); g.stroke();
+  plotLeft = labW;
 
   // objetivo (escalones)
   g.strokeStyle = '#f39c12';
@@ -578,6 +601,10 @@ function drawChart() {
   const dpr = window.devicePixelRatio || 1;
   const k = Math.max(dpr, canvas.height / 300);       // letra y línea crecen con la pantalla
   drawPlot(ctx, 0, 0, canvas.width, canvas.height, { cursor: running, lw: 2.5 * k, font: 11 * k });
+  // alinea la barra de estructura con el área de la gráfica
+  const ml = (plotLeft / dpr) + 'px';
+  structureBar.style.marginLeft = ml;
+  structureLabels.style.marginLeft = ml;
 }
 window.addEventListener('resize', () => drawChart());
 
@@ -638,7 +665,7 @@ $('ftpSaveBtn').onclick = () => setFTP(parseInt(ftpInput.value), 'manual');
 let current = null;
 (function fillSelect() {
   let html = '<optgroup label="Otras"><option value="ramp">Ramp test FTP</option>' +
-    '<option value="rain">Ruta bajo techo (si llueve)</option><option value="test">Prueba 1 min</option></optgroup>';
+    '<option value="rain">Sábado bajo techo 2 h (si llueve)</option><option value="test">Prueba 1 min</option></optgroup>';
   for (const wk of PLAN) {
     const sun = dateAdd(wk.monday, 6);
     html += `<optgroup label="Sem ${wk.k + 1} · ${fmtD(wk.monday)}–${fmtD(sun)} · ${wk.block}${wk.isDeload ? ' (descarga)' : ''}">`;
@@ -657,6 +684,30 @@ function todayPick() {
   return 'ramp';
 }
 
+// ---- constancia: sesiones del plan completadas (≥80% del tiempo) ----
+const HIST_KEY = 'rodillo_hist';
+let hist = [];
+try { hist = JSON.parse(localStorage.getItem(HIST_KEY)) || []; } catch (e) { hist = []; }
+function saveHist() { try { localStorage.setItem(HIST_KEY, JSON.stringify(hist.slice(-500))); } catch (e) {} }
+function constanciaHTML() {
+  const now = new Date(), wk = weekOf(now);
+  if (!wk) return '';
+  const done = new Set(hist.filter(h => h.ok).map(h => h.d));
+  const today = dayKey(now);
+  let planned = 0, hits = 0, weekHits = 0;
+  for (let k = Math.max(0, wk.k - 3); k <= wk.k; k++) {
+    for (const id of PLAN[k].ids) {
+      const d = id.slice(1), s = sessions[id];
+      const isHit = done.has(d);
+      if (k === wk.k && isHit) weekHits++;
+      if (s.date <= now || d === today) { planned++; if (isHit) hits++; }
+    }
+  }
+  const pct = planned ? Math.round(100 * hits / planned) : 0;
+  return `<br>Constancia: <b>${weekHits}/3</b> esta semana · <b>${hits}/${planned}</b> en las últimas 4 semanas` +
+    (planned ? ` (${pct}%)` : '') + ' — la meta es no fallar, no hacerlo más duro.';
+}
+
 function renderPlanInfo() {
   const now = new Date();
   const wk = weekOf(now), dow = now.getDay();
@@ -665,13 +716,14 @@ function renderPlanInfo() {
   if (wk) {
     html += `<b>Semana ${wk.k + 1} de ${PLAN.length}</b> · ${wk.block} — semana ${wk.w} de ${wk.weeks}${wk.isDeload ? ' · <b>descarga</b>' : ''}<br>`;
     const todayTxt = (dow === 1 || dow === 5) ? 'Hoy toca <span class="day">DESCANSO</span>.' :
-      (dow === 0 || dow === 6) ? 'Hoy toca <span class="day">RUTA</span> (abajo está la guía del fin de semana). Si llueve, usa “Ruta bajo techo”.' :
+      (dow === 0 || dow === 6) ? 'Hoy toca <span class="day">RUTA</span> (abajo está la guía del fin de semana). Si llueve, usa “Sábado bajo techo”.' :
       'Hoy toca <span class="day">RODILLO</span>.';
     html += `${fmtDL(now)}. ${todayTxt}`;
   } else {
     html += now < PLAN_START ? 'El plan empieza el martes 1 de diciembre de 2026.' : 'Plan 2027 terminado. Toca armar el siguiente.';
   }
   if (s && s.date && dayKey(s.date) !== dayKey(now)) html += `<br>Sesión seleccionada: ${fmtDL(s.date)}.`;
+  html += constanciaHTML();
   $('planInfo').innerHTML = html;
 }
 
@@ -966,6 +1018,13 @@ function finishSession(early) {
   if (!early) beep(1046, 0.5);
   drawChart();
   log((early ? 'Terminada antes: ' : 'Fin: ') + fmtTime(elapsed));
+  if (elapsed >= 60) {
+    const ok = current.kind === 'ramp' || elapsed >= totalPlanned * 0.8;
+    hist.push({ d: dayKey(startedAt), id: sessionSelect.value, min: Math.round(elapsed / 60), ok,
+                avg: powerCount ? Math.round(powerSum / powerCount) : 0 });
+    saveHist();
+    renderPlanInfo();
+  }
   if (current.kind === 'ramp') rampResult();
 }
 
