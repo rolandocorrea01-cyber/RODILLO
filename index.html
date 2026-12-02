@@ -90,6 +90,7 @@
   <button id="ftpSaveBtn" class="secondary">Guardar FTP</button>
   <button id="connectPowerBtn">Conectar Potencia</button>
   <button id="connectHRBtn">Conectar FC</button>
+  <button id="openBitacoraBtn" class="ok" title="Tu historial, curva de potencia y récords">Mi Bitácora</button>
 </div>
 <div class="controls run">
   <button id="startBtn" disabled title="Conecta primero el potenciómetro">Iniciar</button>
@@ -1322,6 +1323,7 @@ function sendToBitacora() {
 }
 const bitacoraBtn = $('bitacoraBtn');
 bitacoraBtn.onclick = () => { sendToBitacora(); window.open('bitacora.html', 'bitacora'); };
+$('openBitacoraBtn').onclick = () => window.open('bitacora.html', 'bitacora');
 
 fitBtn.onclick = () => {
   download('rodillo_' + fileStamp() + '.fit', new Blob([buildFit()], { type: 'application/octet-stream' }));
