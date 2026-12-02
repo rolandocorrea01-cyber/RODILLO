@@ -99,7 +99,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   .upload-zone{
     border:1.5px dashed #3a4450;
     border-radius:10px;
-    padding:26px 16px;
+    padding:10px 14px;
+    display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap;
     text-align:center;
     cursor:pointer;
     transition:border-color .15s ease, background .15s ease;
@@ -112,9 +113,20 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   .upload-zone input[type=file]{
     position:absolute; inset:0; opacity:0; cursor:pointer;
   }
-  .upload-zone .ic{font-size:26px;margin-bottom:8px;}
+  .upload-zone .ic{font-size:18px;}
   .upload-zone .lbl{font-weight:600;font-size:15px;}
-  .upload-zone .hint{color:var(--muted);font-size:12.5px;margin-top:4px;}
+  .upload-zone .hint{color:var(--muted);font-size:12px;}
+  .trend-grid{display:grid;grid-template-columns:1fr;gap:16px;margin-top:10px;}
+  .trend-title{font-weight:600;font-size:13px;margin-bottom:6px;}
+  .trend-title span{color:var(--muted);font-weight:400;font-size:11.5px;margin-left:4px;}
+  @media (min-width:1100px){
+    .wrap{max-width:1480px;padding:0 28px;}
+    .dash{display:grid;grid-template-columns:1fr 1fr;gap:4px 24px;align-items:start;}
+    .dash > .span-2{grid-column:1 / -1;}
+    .trend-grid{grid-template-columns:repeat(3,1fr);gap:20px;}
+    #sessionList{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;}
+    #sessionList .session-card{margin-bottom:0;}
+  }
 
   .section-title{
     font-family:'Big Shoulders Display',sans-serif;
@@ -309,9 +321,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   <section>
     <div class="upload-zone" id="dropZone">
       <input type="file" id="fileInput" accept=".fit,.zip,.csv" multiple>
-      <div class="ic">⏚</div>
-      <div class="lbl">Cargar sesión (.fit, .zip o .csv)</div>
-      <div class="hint">Toca para elegir uno o varios archivos desde tu teléfono</div>
+      <span class="ic">⏚</span>
+      <span class="lbl">Cargar sesión</span>
+      <span class="hint">.fit, .zip o .csv · las del rodillo llegan solas</span>
     </div>
   </section>
 
@@ -326,6 +338,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     </div>
   </section>
 
+  <div class="dash">
   <section id="curveSection">
     <div class="section-title">Curva de potencia</div>
     <div class="card" id="curveCard">
@@ -364,6 +377,33 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         <canvas id="chartCalories" height="180"></canvas>
       </div>
       <div class="footnote" id="caloriesFootnote" style="margin-top:10px;"></div>
+    </div>
+  </section>
+
+  <section id="trendsSection" class="span-2" style="display:none;">
+    <div class="section-title">Tendencias por sesión</div>
+    <div class="card">
+      <div class="range-tabs" id="trendsRangeTabs">
+        <button class="range-tab" data-rango="28">4 sem</button>
+        <button class="range-tab" data-rango="90">3 meses</button>
+        <button class="range-tab" data-rango="365">1 año</button>
+        <button class="range-tab" data-rango="0">Todo</button>
+      </div>
+      <div class="trend-grid">
+        <div class="trend">
+          <div class="trend-title">Distancia <span>km</span></div>
+          <canvas id="chartDist" height="200"></canvas>
+        </div>
+        <div class="trend">
+          <div class="trend-title">Velocidad media <span>km/h</span></div>
+          <canvas id="chartSpeed" height="200"></canvas>
+        </div>
+        <div class="trend">
+          <div class="trend-title">Frecuencia cardiaca <span>ppm · media y máxima</span></div>
+          <canvas id="chartHr" height="200"></canvas>
+        </div>
+      </div>
+      <div class="footnote" id="trendsFootnote" style="margin-top:10px;"></div>
     </div>
   </section>
 
@@ -412,6 +452,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     </div>
   </section>
 
+
+  </div><!-- /dash -->
 
   <section>
     <details class="settings" id="settingsPanel">
@@ -1188,6 +1230,7 @@ function renderCurva(){
   foot.textContent = totalSesionesTexto;
 
   renderCaloriasSummary();
+  renderTendencias();
 
   const curvaCombinada = DURACIONES_CURVA.map(d=>({
     sec: d.sec, label: d.label,
@@ -1253,6 +1296,64 @@ document.getElementById('caloriesRangeTabs').addEventListener('click', (e)=>{
   if (!btn) return;
   caloriasRango = Number(btn.dataset.rango);
   renderCaloriasSummary();
+});
+
+
+/* ===================== Tendencias: distancia, velocidad y FC por sesión ===================== */
+let tendRango = 90;
+const tendCharts = {};
+function renderTendencias(){
+  const section = document.getElementById('trendsSection');
+  if (!sessions.length){ section.style.display = 'none'; return; }
+  section.style.display = 'block';
+  document.querySelectorAll('#trendsRangeTabs .range-tab').forEach(b => b.classList.toggle('active', Number(b.dataset.rango) === tendRango));
+
+  const ahora = Math.floor(Date.now()/1000);
+  let filtradas = tendRango > 0 ? sessions.filter(s => s.startT >= ahora - tendRango*86400) : sessions;
+  filtradas = [...filtradas].filter(s => s.stats).sort((a,b) => a.startT - b.startT);
+  const labels = filtradas.map(s => new Date(s.startT*1000).toLocaleDateString('es', { day:'2-digit', month:'short', year: tendRango === 0 || tendRango > 365 ? '2-digit' : undefined }));
+  const num = v => (v == null || isNaN(v) || v <= 0) ? null : v;
+  const dist = filtradas.map(s => num(s.stats.distanciaKm) != null ? +s.stats.distanciaKm.toFixed(1) : null);
+  const vel  = filtradas.map(s => num(s.stats.velMediaKmh) != null ? +s.stats.velMediaKmh.toFixed(1) : null);
+  const hrM  = filtradas.map(s => num(s.stats.hrMedia) != null ? Math.round(s.stats.hrMedia) : null);
+  const hrX  = filtradas.map(s => num(s.stats.hrMax) != null && s.stats.hrMax < 220 ? Math.round(s.stats.hrMax) : null);
+
+  const base = (unidad) => ({
+    responsive:true, animation:false,
+    plugins:{ legend:{ display:false }, tooltip:{ callbacks:{ label:(it) => `${it.dataset.label ? it.dataset.label + ': ' : ''}${it.parsed.y} ${unidad}` } } },
+    scales:{
+      x:{ ticks:{ color:'#8b95a1', font:{size:9}, maxRotation:60, minRotation:45, autoSkip:true, maxTicksLimit:10 }, grid:{ display:false } },
+      y:{ ticks:{ color:'#8b95a1', font:{size:10} }, grid:{ color:'#2b333d' } }
+    },
+    elements:{ point:{ radius: filtradas.length > 40 ? 0 : 2.5, hoverRadius:4 }, line:{ borderWidth:2, tension:0.25 } }
+  });
+  const dibujar = (id, cfg) => {
+    if (tendCharts[id]) tendCharts[id].destroy();
+    tendCharts[id] = new Chart(document.getElementById(id), cfg);
+  };
+  dibujar('chartDist', { type:'bar', data:{ labels, datasets:[{ data: dist, backgroundColor:'#5b9bd5', borderRadius:3,
+    barThickness: filtradas.length > 40 ? 3 : undefined }] }, options: base('km') });
+  dibujar('chartSpeed', { type:'line', data:{ labels, datasets:[{ data: vel, borderColor:'#4fbfa8', backgroundColor:'rgba(79,191,168,.15)', fill:true, spanGaps:true }] }, options: base('km/h') });
+  const hrOpts = base('ppm');
+  hrOpts.plugins.legend = { display:true, labels:{ color:'#8b95a1', boxWidth:10, font:{size:10} } };
+  dibujar('chartHr', { type:'line', data:{ labels, datasets:[
+    { label:'Media', data: hrM, borderColor:'#e8564a', backgroundColor:'#e8564a', spanGaps:true },
+    { label:'Máxima', data: hrX, borderColor:'rgba(232,86,74,.45)', backgroundColor:'rgba(232,86,74,.45)', borderDash:[4,4], spanGaps:true }
+  ] }, options: hrOpts });
+
+  const suma = dist.reduce((a,b) => a + (b || 0), 0);
+  const prom = arr => { const v = arr.filter(x => x != null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; };
+  const pv = prom(vel), ph = prom(hrM);
+  document.getElementById('trendsFootnote').textContent =
+    `${filtradas.length} sesión(es) · ${suma.toLocaleString('es', {maximumFractionDigits:1})} km en total` +
+    (pv ? ` · velocidad media ${pv.toFixed(1)} km/h` : '') + (ph ? ` · FC media ${Math.round(ph)} ppm` : '') +
+    '. Distancia y velocidad estimadas por potencia.';
+}
+document.getElementById('trendsRangeTabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('.range-tab');
+  if (!btn) return;
+  tendRango = Number(btn.dataset.rango);
+  renderTendencias();
 });
 
 function renderRecomendaciones(curva){
