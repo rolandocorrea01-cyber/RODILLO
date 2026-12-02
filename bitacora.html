@@ -381,6 +381,22 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       <label class="back-btn" for="importInput" style="flex:1;text-align:center;cursor:pointer;">⬆ Importar (.json)</label>
       <input type="file" id="importInput" accept=".json" style="display:none;">
     </div>
+    <details class="card" id="syncPanel" style="margin-top:10px;">
+      <summary style="cursor:pointer;font-weight:600;">☁ Sincronizar con GitHub <span id="syncBadge" style="font-weight:400;color:var(--muted,#8a94a6);font-size:12px;"></span></summary>
+      <div style="margin-top:10px;font-size:12.5px;line-height:1.45;color:var(--muted,#8a94a6);">
+        Guarda tu bitácora en el repo como <b>datos.json</b>: al abrir el enlace en cualquier dispositivo se cargan tus sesiones, y cada sesión nueva se sube sola.
+        El repo es público: cualquiera con el enlace puede ver estos datos. El token queda guardado solo en este navegador.
+      </div>
+      <label style="display:block;margin-top:10px;font-size:12px;">Token de GitHub (fine-grained, permiso Contents: Read and write solo para este repo)</label>
+      <input id="syncToken" type="password" autocomplete="off" placeholder="github_pat_…" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--border,#333);background:var(--surface-2,#222);color:var(--text,#eee);">
+      <label style="display:block;margin-top:8px;font-size:12px;">Repositorio</label>
+      <input id="syncRepo" type="text" value="rolandocorrea01-cyber/RODILLO" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--border,#333);background:var(--surface-2,#222);color:var(--text,#eee);">
+      <div style="display:flex;gap:8px;margin-top:10px;">
+        <button class="back-btn" id="syncSaveBtn" style="flex:1;font-size:12px;">Guardar y sincronizar</button>
+        <button class="back-btn" id="syncNowBtn" style="flex:1;font-size:12px;">Sincronizar ahora</button>
+      </div>
+      <div id="syncStatus" style="margin-top:8px;font-size:12px;color:var(--muted,#8a94a6);"></div>
+    </details>
     <div class="footnote" style="margin-top:8px;" id="backupNote">Tus sesiones se guardan en el almacenamiento de este navegador/dispositivo. Exporta un respaldo de vez en cuando por si borras datos del navegador o cambias de teléfono.</div>
     <button class="back-btn" id="shareJsonBtn" style="margin-top:8px;width:100%;font-size:12px;">📤 Compartir archivo .json (Guardar en Archivos)</button>
     <button class="back-btn" id="textBackupToggle" style="margin-top:8px;width:100%;font-size:12px;">¿No se descarga? Ver/pegar respaldo como texto</button>
@@ -860,6 +876,7 @@ async function loadLog(){
 async function saveLog(sessions){
   const ok = await storageSet(LOG_KEY, JSON.stringify(sessions));
   if (!ok) showToast('No se pudo guardar la sesión (almacenamiento lleno)');
+  if (typeof programarSubida === 'function') programarSubida();
 }
 async function loadMarcasBase(){
   const v = await storageGet(MARCAS_KEY);
@@ -1800,6 +1817,7 @@ document.getElementById('resetMarcasBtn').addEventListener('click', async ()=>{
   renderSessionList();
   renderCurva();
   await importarDesdeRodillo();
+  await sincronizarGitHub();
 })();
 
 /* ===================== Sesiones enviadas por la app del rodillo ===================== */
@@ -1835,6 +1853,147 @@ async function importarInbox(){
   if (lista) lista.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 window.addEventListener('focus', () => { importarDesdeRodillo(); });
+
+/* ===================== Sincronización con GitHub (datos.json en el repo) ===================== */
+const SYNC_KEY = 'bitacora_sync';
+const SYNC_PATH = 'datos.json', SYNC_BRANCH = 'main';
+let syncCfg = {};
+try{ syncCfg = JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; }catch(e){ syncCfg = {}; }
+let sincronizando = false, subidaPendiente = null, ultimoSha = null;
+
+function syncEstado(msg, error){
+  const el = document.getElementById('syncStatus');
+  if (el){ el.textContent = msg; el.style.color = error ? '#e74c3c' : ''; }
+  const b = document.getElementById('syncBadge');
+  if (b) b.textContent = syncCfg.token ? (error ? '· error' : '· activa') : '· sin configurar';
+}
+function syncRepo(){ return (syncCfg.repo || 'rolandocorrea01-cyber/RODILLO').trim(); }
+function apiUrl(){ return `https://api.github.com/repos/${syncRepo()}/contents/${SYNC_PATH}`; }
+function apiHeaders(accept){
+  const h = { 'Accept': accept, 'X-GitHub-Api-Version': '2022-11-28' };
+  if (syncCfg.token) h['Authorization'] = 'Bearer ' + syncCfg.token.trim();
+  return h;
+}
+
+// Descarga datos.json (null si aún no existe)
+async function bajarRemoto(){
+  const r = await fetch(apiUrl() + '?ref=' + SYNC_BRANCH + '&t=' + Date.now(), { headers: apiHeaders('application/vnd.github.raw+json'), cache: 'no-store' });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error('GitHub respondió ' + r.status);
+  return JSON.parse(await r.text());
+}
+async function shaRemoto(){
+  const r = await fetch(apiUrl() + '?ref=' + SYNC_BRANCH + '&t=' + Date.now(), { headers: apiHeaders('application/vnd.github.object'), cache: 'no-store' });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error('GitHub respondió ' + r.status);
+  return (await r.json()).sha;
+}
+
+// Une lo remoto con lo local. Devuelve { traidas, faltanArriba }
+async function unirRemoto(data){
+  let traidas = 0;
+  const idsRemotos = new Set();
+  (data.sessions || []).forEach(s => {
+    idsRemotos.add(s.id);
+    const i = sessions.findIndex(x => x.id === s.id);
+    if (i === -1){ sessions.push(s); traidas++; }
+  });
+  const faltanArriba = sessions.some(s => !idsRemotos.has(s.id));
+  if (data.config){
+    let cambio = false;
+    Object.entries(data.config).forEach(([k, v]) => { if (config[k] == null && v != null){ config[k] = v; cambio = true; } });
+    if (cambio){
+      await saveConfig(config);
+      Object.entries(cfgInputs).forEach(([elId, key]) => { const el = document.getElementById(elId); if (el && config[key] != null) el.value = config[key]; });
+    }
+  }
+  let marcasCambio = false;
+  if (data.marcasBase){
+    Object.entries(data.marcasBase).forEach(([sec, val]) => {
+      const secN = Number(sec), watts = (val && typeof val === 'object') ? val.watts : val;
+      const startT = (val && typeof val === 'object') ? val.startT : null;
+      if (marcasBase[secN] == null || watts > marcasBase[secN].watts){ marcasBase[secN] = { watts, startT }; marcasCambio = true; }
+    });
+    if (marcasCambio){ await saveMarcasBase(marcasBase); renderMarcasInputs(); }
+  }
+  if (traidas){
+    sessions.sort((a, b) => a.startT - b.startT);
+    await storageSet(LOG_KEY, JSON.stringify(sessions));   // sin disparar subida
+    renderSessionList();
+    renderCurva();
+  }
+  return { traidas, faltanArriba: faltanArriba || marcasCambio };
+}
+
+function aBase64(texto){
+  const bytes = new TextEncoder().encode(texto);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+async function subirRemoto(reintento){
+  if (!syncCfg.token) return;
+  const contenido = JSON.stringify({ config, sessions, marcasBase, actualizado: new Date().toISOString() });
+  const sha = await shaRemoto();
+  const body = { message: `Bitácora: ${sessions.length} sesiones (${new Date().toLocaleString('es')})`,
+                 content: aBase64(contenido), branch: SYNC_BRANCH };
+  if (sha) body.sha = sha;
+  const r = await fetch(apiUrl(), { method: 'PUT', headers: { ...apiHeaders('application/vnd.github+json'), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if ((r.status === 409 || r.status === 422) && !reintento){
+    // alguien (otro dispositivo) subió antes: se une y se reintenta una vez
+    const remoto = await bajarRemoto();
+    if (remoto) await unirRemoto(remoto);
+    return subirRemoto(true);
+  }
+  if (r.status === 401 || r.status === 403) throw new Error('el token no tiene permiso de escritura en ' + syncRepo());
+  if (!r.ok) throw new Error('GitHub respondió ' + r.status);
+  syncEstado(`Subido a GitHub · ${sessions.length} sesiones · ${new Date().toLocaleTimeString('es')}`);
+}
+
+function programarSubida(){
+  if (!syncCfg.token || sincronizando) return;
+  clearTimeout(subidaPendiente);
+  syncEstado('Cambios pendientes de subir…');
+  subidaPendiente = setTimeout(async () => {
+    try{ await subirRemoto(false); }
+    catch(e){ syncEstado('No se pudo subir: ' + e.message, true); }
+  }, 2500);
+}
+
+async function sincronizarGitHub(){
+  if (location.protocol === 'file:' && !syncCfg.token) { syncEstado(''); return; }
+  if (sincronizando) return;
+  sincronizando = true;
+  try{
+    syncEstado('Sincronizando…');
+    const remoto = await bajarRemoto();
+    let traidas = 0, faltanArriba = sessions.length > 0;
+    if (remoto){ ({ traidas, faltanArriba } = await unirRemoto(remoto)); }
+    if (traidas) showToast(`${traidas} sesión(es) traídas de GitHub`);
+    sincronizando = false;
+    if (syncCfg.token && faltanArriba) await subirRemoto(false);
+    else syncEstado(remoto ? `Al día con GitHub · ${sessions.length} sesiones` : (syncCfg.token ? 'Aún no hay datos.json en el repo' : 'Configura el token para subir tus sesiones'));
+  }catch(e){
+    syncEstado('No se pudo sincronizar: ' + e.message, true);
+  }finally{
+    sincronizando = false;
+  }
+}
+
+(function initSyncUI(){
+  const tok = document.getElementById('syncToken'), repo = document.getElementById('syncRepo');
+  if (syncCfg.token) tok.value = syncCfg.token;
+  if (syncCfg.repo) repo.value = syncCfg.repo;
+  syncEstado(syncCfg.token ? '' : 'Configura el token para subir tus sesiones');
+  document.getElementById('syncSaveBtn').addEventListener('click', async () => {
+    syncCfg = { token: tok.value.trim(), repo: repo.value.trim() || 'rolandocorrea01-cyber/RODILLO' };
+    try{ localStorage.setItem(SYNC_KEY, JSON.stringify(syncCfg)); }catch(e){}
+    await sincronizarGitHub();
+  });
+  document.getElementById('syncNowBtn').addEventListener('click', () => sincronizarGitHub());
+})();
+
 </script>
 </body>
 </html>
