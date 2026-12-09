@@ -61,6 +61,36 @@
   }
   body.running #startBtn { display: none; }
 
+  /* ---- ventana de video ---- */
+  .stage { display: block; }
+  .videocol { display: none; }
+  body.with-video .videocol { display: block; margin-top: var(--gap); }
+  .videobar { display: flex; align-items: center; gap: 4px; justify-content: flex-end; }
+  .videobar span { flex: 1; text-align: left; color: #aaa; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .videobar button { padding: 4px 10px; font-size: 0.8rem; }
+  .videobox { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; margin-top: 4px; }
+  .videobox iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .videonote { font-size: 0.75rem; color: #777; margin-top: 4px; text-align: left; }
+  @media (min-width: 1000px) {
+    body.with-video .stage { display: grid; grid-template-columns: 1fr var(--vw, 38%); gap: var(--gap); align-items: start; }
+    body.with-video .videocol { margin-top: var(--gap); position: sticky; top: 8px; }
+    body.with-video .hero .value { font-size: clamp(2.5rem, min(6vw, 13vh), 9rem); }
+    body.with-video .grid { grid-template-columns: repeat(4, 1fr); }
+    body.with-video .card .big { font-size: clamp(1.3rem, min(2.1vw, 5vh), 2.8rem); }
+    body.with-video canvas { height: clamp(180px, 30vh, 480px); }
+  }
+  .vdialog { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 50; align-items: center; justify-content: center; }
+  .vdialog.open { display: flex; }
+  .vdialog-box { background: #1a1a1a; border-radius: 12px; padding: 16px; width: min(560px, 92vw); text-align: left; }
+  .vdialog-box input { width: 100%; margin: 10px 0; padding: 10px; border-radius: 8px; border: 1px solid #444; background: #222; color: #fff; font-size: 1rem; }
+  .vhint { font-size: 0.85rem; color: #aaa; margin-top: 6px; }
+  .vrow { display: flex; gap: 6px; flex-wrap: wrap; }
+  .vlist { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .vitem { display: flex; gap: 6px; align-items: center; background: #222; border-radius: 8px; padding: 6px 8px; }
+  .vitem span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9rem; }
+  .vitem span small { color: #888; margin-left: 6px; }
+  .vitem button { padding: 6px 10px; font-size: 0.85rem; }
+
   /* ---- secundario ---- */
   details.after { max-width: 1100px; margin: calc(var(--gap) * 2) auto 0; background: #151515; border-radius: 10px; padding: 8px 12px; text-align: left; }
   details.after summary { cursor: pointer; color: #aaa; font-size: 0.95rem; }
@@ -91,14 +121,18 @@
   <button id="connectPowerBtn">Conectar Potencia</button>
   <button id="connectHRBtn">Conectar FC</button>
   <button id="openBitacoraBtn" class="ok" title="Tu historial, curva de potencia y récords">Mi Bitácora</button>
+  <button id="videoBtn" class="secondary" title="Ver una transmisión mientras entrenas">📺 Video</button>
 </div>
 <div class="controls run">
   <button id="startBtn" disabled title="Conecta primero el potenciómetro">Iniciar</button>
   <button id="pauseBtn" class="pause" disabled>Pausa</button>
   <button id="stopBtn" class="stop" disabled>Terminar</button>
   <button id="bitacoraBtn" class="ok" style="display:none">Ver en Bitácora</button>
+  <button id="videoBtnRun" class="secondary" title="Ventana de video">📺</button>
 </div>
 
+<div class="stage">
+<div class="datacol">
 <div class="hero">
   <div class="box actual" id="actualBox">
     <div class="value" id="power">--</div>
@@ -133,6 +167,36 @@
   <div id="structureLabels"></div>
 </div>
 <div class="hint">Naranja = objetivo · verde = tu potencia · línea blanca = dónde vas · barra: verde suave, azul tempo, naranja sweet spot/umbral, rojo VO2máx</div>
+
+</div><!-- /datacol -->
+<aside class="videocol" id="videoCol">
+  <div class="videobar">
+    <span id="videoTitle">Video</span>
+    <button class="secondary" data-size="s" title="Pequeña">S</button>
+    <button class="secondary" data-size="m" title="Mediana">M</button>
+    <button class="secondary" data-size="l" title="Grande">L</button>
+    <button class="secondary" id="videoPopBtn" title="Abrir en ventana aparte">⧉</button>
+    <button class="secondary" id="videoHideBtn" title="Ocultar">✕</button>
+  </div>
+  <div class="videobox"><iframe id="videoFrame" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+  <div class="videonote" id="videoNote"></div>
+</aside>
+</div><!-- /stage -->
+
+<div id="videoDialog" class="vdialog">
+  <div class="vdialog-box">
+    <b>Ventana de video en vivo</b>
+    <div class="vhint">Pega el enlace de la transmisión: YouTube (video o en vivo), Twitch o la página de un canal que permita insertarse.</div>
+    <div id="videoList" class="vlist"></div>
+    <input id="videoUrl" type="url" placeholder="Pega un enlace nuevo: https://www.youtube.com/watch?v=…">
+    <div class="vrow">
+      <button id="videoSaveBtn" class="ok">Guardar y mostrar</button>
+      <button id="videoClearBtn" class="stop">Quitar video</button>
+      <button id="videoCloseBtn" class="secondary">Cerrar</button>
+    </div>
+    <div class="vhint">Los enlaces que empiezan con <b>http://</b> (sin “s”) o que no se dejan insertar se abren en una ventana aparte a la derecha de la pantalla.</div>
+  </div>
+</div>
 
 <details class="after" id="afterPanel">
   <summary>Detalle de la sesión, fin de semana y exportar</summary>
@@ -340,7 +404,7 @@ function peakSession(L, w, day) {
 
 const RAMP_TEST = () => {
   const steps = [{ n: 'Calentamiento', d: M(5), p: 50 }];
-  for (let i = 0; i < 20; i++) steps.push({ n: `Rampa ${i + 1}`, d: 60, p: 50 + i * 6 });
+  for (let i = 0; i < 35; i++) steps.push({ n: `Rampa ${i + 1}`, d: 60, p: 50 + i * 6 });   // hasta 254% FTP: el test siempre termina por fallo
   return { title: 'Ramp test FTP (hasta no poder más)', steps, kind: 'ramp' };
 };
 
@@ -879,7 +943,8 @@ connectPowerBtn.onclick = async () => {
 connectHRBtn.onclick = async () => {
   try {
     setStatus('Buscando FC…');
-    const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [HRS] });
+    // solo aparecen sensores de FC (banda de pecho, brazalete o reloj con “transmitir FC” activado)
+    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [HRS] }], optionalServices: [HRS] });
     await setupHR(dev);
     if (hrDevice !== dev) watchDisconnect(dev, 'FC', setupHR);
     hrDevice = dev;
@@ -1046,6 +1111,15 @@ function finishSession(early) {
   if (current.kind === 'ramp') rampResult();
 }
 
+function best60() {
+  let best = 0, sum = 0;
+  for (let i = 0; i < samples.length; i++) {
+    sum += samples[i].p;
+    if (i >= 60) sum -= samples[i - 60].p;
+    if (i >= 59) best = Math.max(best, sum / 60);
+  }
+  return best;
+}
 // mejor promedio de 60 s → FTP = 75%
 function rampResult() {
   let best = 0, sum = 0;
@@ -1101,6 +1175,10 @@ function buildSummaryCanvas() {
     ['Distancia est.', st.dist.toFixed(2) + ' km'],
     ['Vel. media est.', st.avgV.toFixed(1) + ' km/h']
   ];
+  if (current.kind === 'ramp') {
+    const b = best60();
+    if (b) rows.push(['FTP estimado (1 min: ' + Math.round(b) + ' W)', Math.round(b * 0.75) + ' W']);
+  }
   rows.forEach((r, i) => {
     const col = i < 4 ? 0 : 1, row = i < 4 ? i : i - 4;
     const x = 30 + col * 480, y = 120 + row * 38;
@@ -1329,6 +1407,105 @@ fitBtn.onclick = () => {
   download('rodillo_' + fileStamp() + '.fit', new Blob([buildFit()], { type: 'application/octet-stream' }));
   log('FIT exportado (' + samples.length + ' registros)');
 };
+
+
+// ---------- ventana de video en vivo ----------
+const VIDEO_KEY = 'rodillo_video';
+let videoCfg = {};
+try { videoCfg = JSON.parse(localStorage.getItem(VIDEO_KEY)) || {}; } catch (e) { videoCfg = {}; }
+// enlaces guardados (YouTube + XD Player por defecto)
+if (!Array.isArray(videoCfg.list)) {
+  videoCfg.list = [{ name: 'XD Player (TV en línea)', url: 'http://web2.xdplayer.net/login?type=player-api' }];
+  if (videoCfg.url && !videoCfg.list.some(x => x.url === videoCfg.url)) videoCfg.list.unshift({ name: 'YouTube', url: videoCfg.url });
+}
+function toEmbed(raw) {
+  let u;
+  try { u = new URL(raw.trim()); } catch (e) { return null; }
+  const h = u.hostname.replace(/^www\.|^m\./, '');
+  let id = null;
+  if (h === 'youtu.be') id = u.pathname.slice(1);
+  if (h.endsWith('youtube.com')) {
+    if (u.searchParams.get('v')) id = u.searchParams.get('v');
+    const m = u.pathname.match(/^\/(live|shorts|embed)\/([\w-]{6,})/);
+    if (m) id = m[2];
+    const ch = u.pathname.match(/^\/channel\/([\w-]+)\/live/);
+    if (ch) return { src: `https://www.youtube.com/embed/live_stream?channel=${ch[1]}&autoplay=1`, name: 'YouTube en vivo', ok: true };
+    if (u.searchParams.get('list') && !id) return { src: `https://www.youtube.com/embed/videoseries?list=${u.searchParams.get('list')}&autoplay=1`, name: 'Lista de YouTube', ok: true };
+  }
+  if (id) return { src: `https://www.youtube.com/embed/${id}?autoplay=1&playsinline=1`, name: 'YouTube', ok: true };
+  if (h === 'twitch.tv') {
+    const c = u.pathname.split('/').filter(Boolean)[0];
+    if (c) return { src: `https://player.twitch.tv/?channel=${c}&parent=${location.hostname || 'localhost'}`, name: 'Twitch · ' + c, ok: true };
+  }
+  // una página http:// no se puede mostrar dentro de una página https → ventana aparte
+  const popup = u.protocol === 'http:' && location.protocol === 'https:';
+  return { src: u.href, name: u.hostname, ok: false, popup };
+}
+let videoWin = null;
+function openVideoWindow(url) {
+  // ventana aparte pegada a la derecha; la app queda a la izquierda (o usa Windows + ←)
+  const sw = screen.availWidth, sh = screen.availHeight;
+  const w = Math.round(sw * ({ s: 0.30, m: 0.40, l: 0.50 }[videoCfg.size || 'm']));
+  const left = (screen.availLeft || 0) + sw - w, top = screen.availTop || 0;
+  videoWin = window.open(url, 'rodillo_video', `popup=yes,width=${w},height=${sh},left=${left},top=${top}`);
+  if (!videoWin) alert('El navegador bloqueó la ventana. Permite las ventanas emergentes para este sitio (ícono en la barra de direcciones) y vuelve a intentar.');
+  else setStatus('Video abierto en ventana aparte (derecha)');
+}
+function applyVideo() {
+  const e = videoCfg.url ? toEmbed(videoCfg.url) : null;
+  const inline = !!e && !e.popup && !videoCfg.hidden;
+  document.body.classList.toggle('with-video', inline);
+  document.documentElement.style.setProperty('--vw', { s: '30%', m: '38%', l: '50%' }[videoCfg.size || 'm']);
+  const fr = $('videoFrame');
+  if (inline) {
+    if (fr.dataset.src !== e.src) { fr.src = e.src; fr.dataset.src = e.src; }
+    const fav = videoCfg.list.find(x => x.url === videoCfg.url);
+    $('videoTitle').textContent = fav ? fav.name : e.name;
+    $('videoNote').textContent = e.ok ? '' : 'Si queda en blanco, esa página no se deja insertar: toca ⧉ para abrirla en ventana aparte.';
+  } else { fr.src = 'about:blank'; fr.dataset.src = ''; }
+  setTimeout(drawChart, 50);
+}
+function saveVideo() { try { localStorage.setItem(VIDEO_KEY, JSON.stringify(videoCfg)); } catch (e) {} }
+function showVideo(url) {
+  const e = toEmbed(url);
+  if (!e) { alert('Ese enlace no es válido'); return; }
+  videoCfg.url = url; videoCfg.hidden = false; saveVideo();
+  if (e.popup) openVideoWindow(url);
+  applyVideo();
+  $('videoDialog').classList.remove('open');
+}
+function renderVideoList() {
+  $('videoList').innerHTML = videoCfg.list.map((x, i) => `<div class="vitem"><span>${x.name}<small>${x.url.replace(/^https?:\/\//, '').slice(0, 45)}</small></span>
+    <button class="ok" data-show="${i}">Mostrar</button><button class="secondary" data-del="${i}" title="Borrar">✕</button></div>`).join('') ||
+    '<div class="vhint">Todavía no hay enlaces guardados.</div>';
+  $('videoList').querySelectorAll('[data-show]').forEach(b => b.onclick = () => showVideo(videoCfg.list[+b.dataset.show].url));
+  $('videoList').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { videoCfg.list.splice(+b.dataset.del, 1); saveVideo(); renderVideoList(); });
+}
+function openVideoDialog() {
+  renderVideoList();
+  $('videoUrl').value = '';
+  $('videoDialog').classList.add('open');
+}
+$('videoBtn').onclick = openVideoDialog;
+$('videoBtnRun').onclick = () => {
+  const e = videoCfg.url && toEmbed(videoCfg.url);
+  if (e && videoCfg.hidden && !e.popup) { videoCfg.hidden = false; saveVideo(); applyVideo(); }   // reabrir lo último
+  else openVideoDialog();
+};
+$('videoCloseBtn').onclick = () => $('videoDialog').classList.remove('open');
+$('videoSaveBtn').onclick = () => {
+  const url = $('videoUrl').value.trim();
+  const e = toEmbed(url);
+  if (!e) { alert('Ese enlace no es válido'); return; }
+  if (!videoCfg.list.some(x => x.url === url)) videoCfg.list.push({ name: e.name, url });
+  showVideo(url);
+};
+$('videoClearBtn').onclick = () => { videoCfg.url = null; videoCfg.hidden = false; saveVideo(); applyVideo(); if (videoWin && !videoWin.closed) videoWin.close(); $('videoDialog').classList.remove('open'); };
+$('videoHideBtn').onclick = () => { videoCfg.hidden = true; saveVideo(); applyVideo(); };
+$('videoPopBtn').onclick = () => { if (videoCfg.url) { videoCfg.hidden = true; saveVideo(); applyVideo(); openVideoWindow(videoCfg.url); } };
+document.querySelectorAll('.videobar [data-size]').forEach(b => b.onclick = () => { videoCfg.size = b.dataset.size; saveVideo(); applyVideo(); });
+saveVideo();
+applyVideo();
 
 toggleLogBtn.onclick = () => {
   logEl.classList.toggle('show');
