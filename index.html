@@ -69,7 +69,14 @@
   .videobar span { flex: 1; text-align: left; color: #aaa; font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .videobar button { padding: 4px 10px; font-size: 0.8rem; }
   .videobox { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 10px; overflow: hidden; margin-top: 4px; }
-  .videobox iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .videobox iframe, .videobox video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .videobox video { object-fit: contain; background: #000; display: none; }
+  .videobox.cap video { display: block; }
+  .videobox.cap iframe, .videobox.wait iframe { display: none; }
+  .capwait { display: none; position: absolute; inset: 0; padding: 14px; flex-direction: column; justify-content: center; gap: 10px; text-align: left; font-size: 0.9rem; color: #ccc; }
+  .videobox.wait .capwait { display: flex; }
+  .capwait ol { margin: 0; padding-left: 1.2em; line-height: 1.45; }
+  .capwait .vrow { display: flex; gap: 8px; flex-wrap: wrap; }
   .videonote { font-size: 0.75rem; color: #777; margin-top: 4px; text-align: left; }
   @media (min-width: 1000px) {
     body.with-video .stage { display: grid; grid-template-columns: 1fr var(--vw, 38%); gap: var(--gap); align-items: start; }
@@ -79,6 +86,12 @@
     body.with-video .card .big { font-size: clamp(1.3rem, min(2.1vw, 5vh), 2.8rem); }
     body.with-video canvas { height: clamp(180px, 30vh, 480px); }
   }
+  /* ventana de video aparte: la app deja libre la franja que tapa */
+  body.pop-video { padding-right: var(--popw, 40vw); }
+  body.pop-video .hero .value { font-size: clamp(2.5rem, min(6vw, 13vh), 9rem); }
+  body.pop-video .grid { grid-template-columns: repeat(4, 1fr); }
+  body.pop-video .card .big { font-size: clamp(1.3rem, min(2.1vw, 5vh), 2.8rem); }
+  body.pop-video .hero .sub { white-space: normal; }
   .vdialog { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 50; align-items: center; justify-content: center; }
   .vdialog.open { display: flex; }
   .vdialog-box { background: #1a1a1a; border-radius: 12px; padding: 16px; width: min(560px, 92vw); text-align: left; }
@@ -175,10 +188,21 @@
     <button class="secondary" data-size="s" title="Pequeña">S</button>
     <button class="secondary" data-size="m" title="Mediana">M</button>
     <button class="secondary" data-size="l" title="Grande">L</button>
+    <button class="secondary" id="videoCapBtn" title="Traer aquí la pantalla de otra pestaña">📥</button>
     <button class="secondary" id="videoPopBtn" title="Abrir en ventana aparte">⧉</button>
     <button class="secondary" id="videoHideBtn" title="Ocultar">✕</button>
   </div>
-  <div class="videobox"><iframe id="videoFrame" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+  <div class="videobox" id="videoBox"><iframe id="videoFrame" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <video id="videoCap" autoplay muted playsinline></video>
+    <div class="capwait">
+      <ol>
+        <li>Se abrió <b id="capName">la página</b> en otra pestaña: inicia sesión y pon el canal.</li>
+        <li>Vuelve a esta pestaña y toca <b>Traer pantalla aquí</b>.</li>
+        <li>En el cuadro de Edge elige la pestaña de esa página y toca <b>Compartir</b>.</li>
+      </ol>
+      <div class="vrow"><button class="ok" id="capGoBtn">📥 Traer pantalla aquí</button><button class="secondary" id="capOpenBtn">↗ Abrir la página otra vez</button></div>
+    </div>
+  </div>
   <div class="videonote" id="videoNote"></div>
 </aside>
 </div><!-- /stage -->
@@ -194,7 +218,7 @@
       <button id="videoClearBtn" class="stop">Quitar video</button>
       <button id="videoCloseBtn" class="secondary">Cerrar</button>
     </div>
-    <div class="vhint">Los enlaces que empiezan con <b>http://</b> (sin “s”) o que no se dejan insertar se abren en una ventana aparte a la derecha de la pantalla.</div>
+    <div class="vhint">Los enlaces que empiezan con <b>http://</b> (como XD Player) no se pueden insertar directo: se abren en otra pestaña y su pantalla se trae a la app con 📥. Para cualquier página que quede en blanco, usa también 📥.</div>
   </div>
 </div>
 
@@ -1448,12 +1472,77 @@ function openVideoWindow(url) {
   const w = Math.round(sw * ({ s: 0.30, m: 0.40, l: 0.50 }[videoCfg.size || 'm']));
   const left = (screen.availLeft || 0) + sw - w, top = screen.availTop || 0;
   videoWin = window.open(url, 'rodillo_video', `popup=yes,width=${w},height=${sh},left=${left},top=${top}`);
-  if (!videoWin) alert('El navegador bloqueó la ventana. Permite las ventanas emergentes para este sitio (ícono en la barra de direcciones) y vuelve a intentar.');
-  else setStatus('Video abierto en ventana aparte (derecha)');
+  if (!videoWin) { alert('El navegador bloqueó la ventana. Permite las ventanas emergentes para este sitio (ícono en la barra de direcciones) y vuelve a intentar.'); return; }
+  setStatus('Video abierto en ventana aparte (derecha)');
+  reservePopupSpace(left);
+}
+// deja libre en la app el ancho que tapa la ventana de video
+let popTimer = null;
+function reservePopupSpace(popLeft) {
+  const fit = () => {
+    if (!videoWin || videoWin.closed) {
+      document.body.classList.remove('pop-video');
+      clearInterval(popTimer); popTimer = null;
+      setTimeout(drawChart, 50);
+      return;
+    }
+    let l = popLeft;
+    try { l = videoWin.screenX; } catch (e) {}
+    const appRight = window.screenX + window.outerWidth;
+    const overlap = Math.max(0, Math.min(window.innerWidth * 0.7, appRight - l));
+    const was = document.documentElement.style.getPropertyValue('--popw');
+    document.documentElement.style.setProperty('--popw', (overlap + 12) + 'px');
+    const on = overlap > 40;
+    if (on !== document.body.classList.contains('pop-video') || was !== (overlap + 12) + 'px') {
+      document.body.classList.toggle('pop-video', on);
+      setTimeout(drawChart, 50);
+    }
+  };
+  fit();
+  clearInterval(popTimer);
+  popTimer = setInterval(fit, 1500);
+}
+// ---- traer la pantalla de otra pestaña (para páginas http:// o que no se dejan insertar) ----
+let capStream = null;
+function openVideoTab(url) {
+  videoWin = window.open(url, 'rodillo_video');   // pestaña nueva (no ventana)
+  if (!videoWin) alert('El navegador bloqueó la pestaña. Permite las ventanas emergentes para este sitio (ícono en la barra de direcciones) y vuelve a intentar.');
+}
+function stopCapture() {
+  if (capStream) capStream.getTracks().forEach(t => t.stop());
+  capStream = null;
+  $('videoCap').srcObject = null;
+}
+async function captureVideo() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { alert('Este navegador no permite traer la pantalla de otra pestaña. Usa Edge o Chrome en la PC.'); return; }
+  try {
+    const s = await navigator.mediaDevices.getDisplayMedia({
+      video: { displaySurface: 'browser', frameRate: { ideal: 30 } },
+      audio: false,                       // el sonido sigue saliendo de la otra pestaña
+      preferCurrentTab: false, selfBrowserSurface: 'exclude', surfaceSwitching: 'include'
+    });
+    stopCapture();
+    capStream = s;
+    const v = $('videoCap');
+    v.srcObject = s; v.play().catch(() => {});
+    s.getVideoTracks()[0].addEventListener('ended', () => { capStream = null; $('videoCap').srcObject = null; applyVideo(); });
+    if (!videoCfg.url) videoCfg.url = 'captura:';
+    videoCfg.hidden = false; saveVideo();
+    clearInterval(popTimer); popTimer = null; document.body.classList.remove('pop-video');
+    applyVideo();
+    try { window.focus(); } catch (e) {}
+    setStatus('Pantalla del video dentro de la app');
+  } catch (e) {
+    if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') alert('No se pudo traer la pantalla: ' + e.message);
+  }
 }
 function applyVideo() {
-  const e = videoCfg.url ? toEmbed(videoCfg.url) : null;
-  const inline = !!e && !e.popup && !videoCfg.hidden;
+  const e = videoCfg.url === 'captura:' ? { src: 'about:blank', name: 'Pantalla capturada', ok: true, cap: true } : (videoCfg.url ? toEmbed(videoCfg.url) : null);
+  const inline = !!e && !videoCfg.hidden;
+  const box = $('videoBox');
+  box.classList.toggle('cap', inline && !!capStream);
+  box.classList.toggle('wait', inline && !capStream && !!e.popup);
+  if (inline && e.popup) e.src = 'about:blank';
   document.body.classList.toggle('with-video', inline);
   document.documentElement.style.setProperty('--vw', { s: '30%', m: '38%', l: '50%' }[videoCfg.size || 'm']);
   const fr = $('videoFrame');
@@ -1461,7 +1550,9 @@ function applyVideo() {
     if (fr.dataset.src !== e.src) { fr.src = e.src; fr.dataset.src = e.src; }
     const fav = videoCfg.list.find(x => x.url === videoCfg.url);
     $('videoTitle').textContent = fav ? fav.name : e.name;
-    $('videoNote').textContent = e.ok ? '' : 'Si queda en blanco, esa página no se deja insertar: toca ⧉ para abrirla en ventana aparte.';
+    $('capName').textContent = fav ? fav.name : e.name;
+    $('videoNote').textContent = capStream ? 'Mostrando la pestaña capturada · el sonido sale de esa pestaña (no la cierres).'
+      : (e.ok || e.popup ? '' : 'Si queda en blanco, esa página no se deja insertar: ábrela en otra pestaña y toca 📥.');
   } else { fr.src = 'about:blank'; fr.dataset.src = ''; }
   setTimeout(drawChart, 50);
 }
@@ -1469,9 +1560,10 @@ function saveVideo() { try { localStorage.setItem(VIDEO_KEY, JSON.stringify(vide
 function showVideo(url) {
   const e = toEmbed(url);
   if (!e) { alert('Ese enlace no es válido'); return; }
+  if (url !== videoCfg.url) stopCapture();
   videoCfg.url = url; videoCfg.hidden = false; saveVideo();
-  if (e.popup) openVideoWindow(url);
   applyVideo();
+  if (e.popup && !capStream) openVideoTab(url);
   $('videoDialog').classList.remove('open');
 }
 function renderVideoList() {
@@ -1488,8 +1580,8 @@ function openVideoDialog() {
 }
 $('videoBtn').onclick = openVideoDialog;
 $('videoBtnRun').onclick = () => {
-  const e = videoCfg.url && toEmbed(videoCfg.url);
-  if (e && videoCfg.hidden && !e.popup) { videoCfg.hidden = false; saveVideo(); applyVideo(); }   // reabrir lo último
+  const e = videoCfg.url && videoCfg.url !== 'captura:' && toEmbed(videoCfg.url);
+  if (e && videoCfg.hidden) { videoCfg.hidden = false; saveVideo(); applyVideo(); }   // reabrir lo último
   else openVideoDialog();
 };
 $('videoCloseBtn').onclick = () => $('videoDialog').classList.remove('open');
@@ -1500,10 +1592,14 @@ $('videoSaveBtn').onclick = () => {
   if (!videoCfg.list.some(x => x.url === url)) videoCfg.list.push({ name: e.name, url });
   showVideo(url);
 };
-$('videoClearBtn').onclick = () => { videoCfg.url = null; videoCfg.hidden = false; saveVideo(); applyVideo(); if (videoWin && !videoWin.closed) videoWin.close(); $('videoDialog').classList.remove('open'); };
+$('videoClearBtn').onclick = () => { stopCapture(); videoCfg.url = null; videoCfg.hidden = false; saveVideo(); applyVideo(); if (videoWin && !videoWin.closed) videoWin.close(); $('videoDialog').classList.remove('open'); };
 $('videoHideBtn').onclick = () => { videoCfg.hidden = true; saveVideo(); applyVideo(); };
-$('videoPopBtn').onclick = () => { if (videoCfg.url) { videoCfg.hidden = true; saveVideo(); applyVideo(); openVideoWindow(videoCfg.url); } };
+$('videoCapBtn').onclick = captureVideo;
+$('capGoBtn').onclick = captureVideo;
+$('capOpenBtn').onclick = () => { if (videoCfg.url) openVideoTab(videoCfg.url); };
+$('videoPopBtn').onclick = () => { if (videoCfg.url && videoCfg.url !== 'captura:') { stopCapture(); videoCfg.hidden = true; saveVideo(); applyVideo(); openVideoWindow(videoCfg.url); } };
 document.querySelectorAll('.videobar [data-size]').forEach(b => b.onclick = () => { videoCfg.size = b.dataset.size; saveVideo(); applyVideo(); });
+if (videoCfg.url === 'captura:') videoCfg.url = null;   // la captura no sobrevive a recargar
 saveVideo();
 applyVideo();
 
