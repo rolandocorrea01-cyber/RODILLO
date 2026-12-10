@@ -907,6 +907,7 @@ async function setupPower(dev) {
   const service = await server.getPrimaryService(CPS);
   const ch = await service.getCharacteristic(CPM);
   await ch.startNotifications();
+  if (ch._rodillo) return; ch._rodillo = true;
   ch.addEventListener('characteristicvaluechanged', ev => {
     power = Math.max(0, ev.target.value.getInt16(2, true));
     lastPowerTime = Date.now();
@@ -919,6 +920,7 @@ async function setupHR(dev) {
   const service = await server.getPrimaryService(HRS);
   const ch = await service.getCharacteristic(HRM);
   await ch.startNotifications();
+  if (ch._rodillo) return; ch._rodillo = true;
   ch.addEventListener('characteristicvaluechanged', ev => {
     const v = ev.target.value;
     const flags = v.getUint8(0);
@@ -926,24 +928,75 @@ async function setupHR(dev) {
     if (val > 30 && val < 220) { hr = val; lastHRTime = Date.now(); hrEl.textContent = hr; }
   });
 }
-// Reintenta la conexión si el sensor se cae (hasta 5 veces)
+// ---- reconexión automática: no se rinde mientras la app esté abierta ----
+const BT_KEY = 'rodillo_bt';
+let btIds = {};
+try { btIds = JSON.parse(localStorage.getItem(BT_KEY)) || {}; } catch (e) { btIds = {}; }
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function withTimeout(p, ms) { return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('sin respuesta')), ms))]); }
+function afterConnect(label, dev) {
+  if (label === 'Potencia') { powerDevice = dev; powerConnected = true; connectPowerBtn.disabled = true; updateStartAvailability(); btIds.power = dev.id; }
+  else { hrDevice = dev; connectHRBtn.disabled = true; connectHRBtn.textContent = 'Conectar FC'; hrShowAll = false; btIds.hr = dev.id; }
+  try { localStorage.setItem(BT_KEY, JSON.stringify(btIds)); } catch (e) {}
+}
+function currentDev(label) { return label === 'Potencia' ? powerDevice : hrDevice; }
 function watchDisconnect(dev, label, setup) {
-  dev.addEventListener('gattserverdisconnected', async () => {
-    setStatus(label + ' desconectado — reconectando…', true);
+  if (dev._watched) return; dev._watched = true;
+  dev.addEventListener('gattserverdisconnected', () => {
     log(label + ' desconectado');
-    for (let i = 1; i <= 5; i++) {
-      await new Promise(r => setTimeout(r, 2000));
-      try {
-        await setup(dev);
-        setStatus(label + ' reconectado');
-        log(label + ' reconectado (intento ' + i + ')');
-        return;
-      } catch (e) { log('Reintento ' + i + ' falló: ' + e.message); }
-    }
-    setStatus(label + ' perdido. Vuelve a conectarlo.', true);
-    if (label === 'Potencia') { powerConnected = false; connectPowerBtn.disabled = false; updateStartAvailability(); }
-    else connectHRBtn.disabled = false;
+    reconnectLoop(dev, label, setup);
   });
+}
+async function reconnectLoop(dev, label, setup, quiet) {
+  if (dev._reconnecting) return;
+  dev._reconnecting = true;
+  if (!quiet) setStatus(label + ' desconectado — reconectando…', true);
+  const hint = label === 'Potencia' ? 'pedalea para despertar el rodillo' : 'revisa que el reloj siga en Transmitir FC';
+  for (let i = 1; ; i++) {
+    await sleep(i <= 5 ? 2000 : i <= 20 ? 5000 : 10000);
+    const cur = currentDev(label);
+    if (cur && cur !== dev && cur.gatt.connected) break;          // ya conectaste otro sensor a mano
+    if (dev.gatt.connected) { afterConnect(label, dev); break; }   // se reconectó por otro lado
+    try {
+      await withTimeout(setup(dev), 15000);
+      afterConnect(label, dev);
+      setStatus(label + ' reconectado');
+      log(label + ' reconectado (intento ' + i + ')');
+      break;
+    } catch (e) {
+      try { if (dev.gatt.connected) dev.gatt.disconnect(); } catch (_) {}
+      if (i === 6 || i % 30 === 0) {
+        setStatus(label + ' sin señal: ' + hint + ' · sigo intentando solo', true);
+        log(label + ': reintento ' + i + ' falló (' + e.message + '), sigo intentando');
+        if (label === 'Potencia') connectPowerBtn.disabled = false; else connectHRBtn.disabled = false;
+      }
+    }
+  }
+  dev._reconnecting = false;
+}
+// vigilancia: si el sensor sigue "conectado" pero no manda datos, se fuerza la reconexión
+setInterval(() => {
+  const now = Date.now();
+  const chk = [[powerDevice, 'Potencia', lastPowerTime, running && !paused], [hrDevice, 'FC', lastHRTime, true]];
+  for (const [dev, label, last, active] of chk) {
+    if (!dev || !active || dev._reconnecting || !dev.gatt.connected || !last) continue;
+    if (now - last > 45000) { log(label + ': 45 s sin datos, reconectando'); try { dev.gatt.disconnect(); } catch (e) {} }
+  }
+}, 10000);
+// al abrir la app: busca los sensores que ya conectaste antes (si el navegador lo permite)
+async function autoConnectRemembered() {
+  if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return;
+  let devs = [];
+  try { devs = await navigator.bluetooth.getDevices(); } catch (e) { return; }
+  const plan = [['Potencia', btIds.power, setupPower], ['FC', btIds.hr, setupHR]];
+  for (const [label, id, setup] of plan) {
+    const dev = id && devs.find(d => d.id === id);
+    if (!dev || currentDev(label)) continue;
+    log('Buscando ' + label + ' guardado: ' + (dev.name || dev.id));
+    watchDisconnect(dev, label, setup);
+    try { await withTimeout(setup(dev), 8000); afterConnect(label, dev); setStatus(label + ' conectado automáticamente'); log(label + ' conectado automáticamente'); }
+    catch (e) { try { if (dev.gatt.connected) dev.gatt.disconnect(); } catch (_) {} reconnectLoop(dev, label, setup, true); }
+  }
 }
 
 connectPowerBtn.onclick = async () => {
@@ -952,9 +1005,8 @@ connectPowerBtn.onclick = async () => {
     const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [CPS] });
     log('Seleccionado: ' + (dev.name || dev.id));
     await setupPower(dev);
-    if (powerDevice !== dev) watchDisconnect(dev, 'Potencia', setupPower);
-    powerDevice = dev;
-    powerConnected = true;
+    watchDisconnect(dev, 'Potencia', setupPower);
+    afterConnect('Potencia', dev);
     setStatus('Potencia conectada');
     connectPowerBtn.disabled = true;
     updateStartAvailability();
@@ -964,19 +1016,35 @@ connectPowerBtn.onclick = async () => {
   }
 };
 
+// 1er intento: solo sensores que anuncian FC (oculta relojes y otros aparatos).
+// Si no aparece nada, el 2º intento muestra TODOS los dispositivos Bluetooth cercanos.
+let hrShowAll = false;
 connectHRBtn.onclick = async () => {
   try {
-    setStatus('Buscando FC…');
-    // solo aparecen sensores de FC (banda de pecho, brazalete o reloj con “transmitir FC” activado)
-    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [HRS] }], optionalServices: [HRS] });
-    await setupHR(dev);
-    if (hrDevice !== dev) watchDisconnect(dev, 'FC', setupHR);
-    hrDevice = dev;
+    setStatus(hrShowAll ? 'Buscando FC (todos los dispositivos)…' : 'Buscando FC…');
+    const opts = hrShowAll
+      ? { acceptAllDevices: true, optionalServices: [HRS] }
+      : { filters: [{ services: [HRS] }, { namePrefix: 'HRM' }, { namePrefix: 'Polar' }, { namePrefix: 'TICKR' },
+                    { namePrefix: 'Wahoo' }, { namePrefix: 'COOSPO' }, { namePrefix: 'Magene' }, { namePrefix: 'XOSS' },
+                    { namePrefix: 'Garmin' }, { namePrefix: 'Forerunner' }, { namePrefix: 'fenix' }, { namePrefix: 'Fenix' }, { namePrefix: 'Thinkrider' }],
+          optionalServices: [HRS] };
+    const dev = await navigator.bluetooth.requestDevice(opts);
+    try { await setupHR(dev); }
+    catch (e) { throw new Error((dev.name || 'Ese dispositivo') + ' no está enviando frecuencia cardiaca. En el reloj activa “Transmitir FC” o usa la banda de pecho.'); }
+    watchDisconnect(dev, 'FC', setupHR);
+    afterConnect('FC', dev);
     setStatus('FC conectada');
     log('FC conectada: ' + (dev.name || dev.id));
     connectHRBtn.disabled = true;
+    connectHRBtn.textContent = 'Conectar FC'; hrShowAll = false;
   } catch (e) {
-    setStatus('Error FC: ' + e.message, true);
+    const cancel = e.name === 'NotFoundError';
+    if (!hrShowAll) {
+      hrShowAll = true;
+      connectHRBtn.textContent = 'Conectar FC (ver todos)';
+      setStatus(cancel ? 'No apareció la FC: toca otra vez “Conectar FC (ver todos)”. Moja la banda y póntela para que despierte.'
+                       : 'Error FC: ' + e.message + ' · prueba “Conectar FC (ver todos)”', true);
+    } else setStatus(cancel ? 'Búsqueda cancelada. Revisa que la banda esté puesta y no conectada a otro aparato.' : 'Error FC: ' + e.message, true);
     log('Error FC: ' + e.message);
   }
 };
@@ -1602,6 +1670,7 @@ document.querySelectorAll('.videobar [data-size]').forEach(b => b.onclick = () =
 if (videoCfg.url === 'captura:') videoCfg.url = null;   // la captura no sobrevive a recargar
 saveVideo();
 applyVideo();
+autoConnectRemembered();
 
 toggleLogBtn.onclick = () => {
   logEl.classList.toggle('show');
