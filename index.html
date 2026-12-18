@@ -931,17 +931,21 @@ async function setupPower(dev) {
   const service = await server.getPrimaryService(CPS);
   const ch = await service.getCharacteristic(CPM);
   await ch.startNotifications();
-  setupCSC(dev, 'rodillo').catch(() => {});   // algunos rodillos mandan la cadencia aparte
+  // la cadencia por el servicio CSC se pide después y solo si el rodillo no la manda junto con la potencia
+  setTimeout(() => { if (!cadSeen && dev.gatt.connected) setupCSC(dev, 'rodillo').catch(e => log('Cadencia del rodillo no disponible: ' + e.message)); }, 6000);
   if (ch._rodillo) return; ch._rodillo = true;
   ch.addEventListener('characteristicvaluechanged', ev => {
-    const v = ev.target.value, fl = v.getUint16(0, true);
-    let off = 4;
-    if (fl & 0x01) off += 1; if (fl & 0x04) off += 2; if (fl & 0x10) off += 6;
-    if ((fl & 0x20) && v.byteLength >= off + 4) crankUpdate('cpm', v.getUint16(off, true), v.getUint16(off + 2, true));
-    power = Math.max(0, v.getInt16(2, true));
+    const v = ev.target.value;
+    power = Math.max(0, v.getInt16(2, true));            // primero la potencia, pase lo que pase
     lastPowerTime = Date.now();
     powerEl.textContent = power;
     updatePowerColor();
+    try {
+      const fl = v.getUint16(0, true);
+      let off = 4;
+      if (fl & 0x01) off += 1; if (fl & 0x04) off += 2; if (fl & 0x10) off += 6;
+      if ((fl & 0x20) && v.byteLength >= off + 4) crankUpdate('cpm', v.getUint16(off, true), v.getUint16(off + 2, true));
+    } catch (e) {}
   });
 }
 async function setupCSC(dev, src) {
