@@ -40,9 +40,10 @@
   .box.actual.over .value { color: #e74c3c; }
   .box.actual.under .value { color: #3498db; }
   .box.clock .value { color: #fff; }
-  .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: var(--gap); margin-top: var(--gap); }
+  .grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: var(--gap); margin-top: var(--gap); }
   .card { background: #1a1a1a; padding: clamp(4px, 0.8vh, 10px) 6px; border-radius: 10px; min-width: 0; }
   .card .big { font-size: clamp(1.4rem, min(2.8vw, 5.5vh), 3.4rem); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .card .big#hrStats { font-size: clamp(1.1rem, min(2vw, 4.5vh), 2.6rem); line-height: 1.25; }
   .card .label { font-size: clamp(0.65rem, 0.8vw, 0.9rem); color: #888; }
   .chartwrap { margin-top: var(--gap); background: #1a1a1a; border-radius: 12px; padding: 6px; }
   canvas { display: block; width: 100%; height: clamp(200px, 36vh, 620px); border-radius: 8px; }
@@ -84,6 +85,7 @@
     body.with-video .hero .value { font-size: clamp(2.5rem, min(6vw, 13vh), 9rem); }
     body.with-video .grid { grid-template-columns: repeat(4, 1fr); }
     body.with-video .card .big { font-size: clamp(1.3rem, min(2.1vw, 5vh), 2.8rem); }
+    body.with-video .card .big#hrStats { font-size: clamp(1.1rem, min(1.7vw, 4.2vh), 2.3rem); }
     body.with-video canvas { height: clamp(180px, 30vh, 480px); }
   }
   /* ventana de video aparte: la app deja libre la franja que tapa */
@@ -133,11 +135,13 @@
   <button id="ftpSaveBtn" class="secondary">Guardar FTP</button>
   <button id="connectPowerBtn">Conectar Potencia</button>
   <button id="connectHRBtn">Conectar FC</button>
+  <button id="connectCadBtn" class="secondary" title="Solo si tienes un sensor de cadencia aparte; si el rodillo la manda, se toma sola">Conectar cadencia</button>
   <button id="openBitacoraBtn" class="ok" title="Tu historial, curva de potencia y récords">Mi Bitácora</button>
   <button id="videoBtn" class="secondary" title="Ver una transmisión mientras entrenas">📺 Video</button>
 </div>
 <div class="controls run">
   <button id="startBtn" disabled title="Conecta primero el potenciómetro">Iniciar</button>
+  <button id="lowAlertBtn" class="secondary" title="Sonido suave cuando vas muy por debajo del objetivo">🔔</button>
   <button id="pauseBtn" class="pause" disabled>Pausa</button>
   <button id="stopBtn" class="stop" disabled>Terminar</button>
   <button id="bitacoraBtn" class="ok" style="display:none">Ver en Bitácora</button>
@@ -172,6 +176,7 @@
   <div class="card"><div class="label">VEL. EST.</div><div class="big" id="speed">0.0</div><div class="label">km/h</div></div>
   <div class="card"><div class="label">VEL. MEDIA</div><div class="big" id="avgSpeed">0.0</div><div class="label">km/h</div></div>
   <div class="card"><div class="label">DIST. EST.</div><div class="big" id="distance">0.00</div><div class="label">km</div></div>
+  <div class="card"><div class="label">CADENCIA</div><div class="big" id="cad">--</div><div class="label" id="cadAvg">rpm</div></div>
 </div>
 
 <div class="chartwrap">
@@ -244,6 +249,8 @@ const CPS = '00001818-0000-1000-8000-00805f9b34fb';
 const CPM = '00002a63-0000-1000-8000-00805f9b34fb';
 const HRS = '0000180d-0000-1000-8000-00805f9b34fb';
 const HRM = '00002a37-0000-1000-8000-00805f9b34fb';
+const CSC = '00001816-0000-1000-8000-00805f9b34fb';   // velocidad y cadencia
+const CSCM = '00002a5b-0000-1000-8000-00805f9b34fb';
 const RIDER_KG = 79, BIKE_KG = 8;
 const EMAIL_TO = 'rolando.correa01@gmail.com';
 const STALE_MS = 3000;       // potencia/FC sin datos por más de esto = 0
@@ -507,6 +514,20 @@ let loopHandle = null, lastTs = 0, accMs = 0;
 let startedAt = null;               // Date de inicio (para TCX)
 let samples = [];                   // un registro por segundo
 let power = 0, lastPowerTime = 0, hr = 0, lastHRTime = 0;
+let cad = 0, lastCadTime = 0, cadSeen = false, cadDevice = null, cadSum = 0, cadCount = 0;
+const crankPrev = {};
+// cadencia a partir de vueltas acumuladas del pedal (rodillo o sensor): rpm = Δvueltas / Δtiempo
+function crankUpdate(src, revs, t1024) {
+  const now = Date.now(), pr = crankPrev[src];
+  cadSeen = true; lastCadTime = now;
+  if (!pr) { crankPrev[src] = { revs, t: t1024, changed: now }; return; }
+  const dr = (revs - pr.revs) & 0xFFFF, dt = ((t1024 - pr.t) & 0xFFFF) / 1024;
+  if (dr > 0 && dt > 0) {
+    if (dr < 20) { const rpm = dr / dt * 60; if (rpm < 220) cad = Math.round(rpm); }
+    crankPrev[src] = { revs, t: t1024, changed: now };
+  } else if (now - pr.changed > 3000) cad = 0;              // dejó de pedalear
+  cadEl.textContent = cad;
+}
 let powerSum = 0, powerCount = 0, powerMax = 0, energyJ = 0;
 let hrSum = 0, hrCount = 0, hrMax = 0;
 let distanceKm = 0, speedSum = 0, speedCount = 0;
@@ -516,6 +537,7 @@ let audioCtx = null, wakeLock = null;
 
 const $ = id => document.getElementById(id);
 const statusEl = $('status'), powerEl = $('power'), hrEl = $('hr'), hrStatsEl = $('hrStats');
+const cadEl = $('cad');
 const targetEl = $('target'), timerEl = $('timer'), totalTimeEl = $('totalTime');
 const avgPowerEl = $('avgPower'), distanceEl = $('distance'), speedEl = $('speed'), avgSpeedEl = $('avgSpeed');
 const actualBox = $('actualBox');
@@ -558,6 +580,7 @@ function download(name, blob) {
 // ---------- valores en vivo (descarta lecturas viejas) ----------
 function livePower() { return (Date.now() - lastPowerTime < STALE_MS) ? power : 0; }
 function liveHR() { return (Date.now() - lastHRTime < STALE_MS) ? hr : 0; }
+function liveCad() { return (Date.now() - lastCadTime < 4000) ? cad : 0; }
 
 function colorForPct(p) {
   if (p < 76) return '#27ae60';
@@ -717,6 +740,7 @@ function resetStats() {
   samples = [];
   powerSum = powerCount = powerMax = energyJ = 0;
   hrSum = hrCount = hrMax = 0;
+  cadSum = cadCount = 0; $('cadAvg').textContent = 'rpm';
   distanceKm = speedSum = speedCount = 0;
   finishedEarly = false;
   targetEl.textContent = '--';
@@ -907,14 +931,33 @@ async function setupPower(dev) {
   const service = await server.getPrimaryService(CPS);
   const ch = await service.getCharacteristic(CPM);
   await ch.startNotifications();
+  setupCSC(dev, 'rodillo').catch(() => {});   // algunos rodillos mandan la cadencia aparte
   if (ch._rodillo) return; ch._rodillo = true;
   ch.addEventListener('characteristicvaluechanged', ev => {
-    power = Math.max(0, ev.target.value.getInt16(2, true));
+    const v = ev.target.value, fl = v.getUint16(0, true);
+    let off = 4;
+    if (fl & 0x01) off += 1; if (fl & 0x04) off += 2; if (fl & 0x10) off += 6;
+    if ((fl & 0x20) && v.byteLength >= off + 4) crankUpdate('cpm', v.getUint16(off, true), v.getUint16(off + 2, true));
+    power = Math.max(0, v.getInt16(2, true));
     lastPowerTime = Date.now();
     powerEl.textContent = power;
     updatePowerColor();
   });
 }
+async function setupCSC(dev, src) {
+  const server = dev.gatt.connected ? dev.gatt : await dev.gatt.connect();
+  const service = await server.getPrimaryService(CSC);
+  const ch = await service.getCharacteristic(CSCM);
+  await ch.startNotifications();
+  if (ch._rodillo) return; ch._rodillo = true;
+  ch.addEventListener('characteristicvaluechanged', ev => {
+    const v = ev.target.value, fl = v.getUint8(0);
+    let off = 1;
+    if (fl & 0x01) off += 6;
+    if ((fl & 0x02) && v.byteLength >= off + 4) crankUpdate(src, v.getUint16(off, true), v.getUint16(off + 2, true));
+  });
+}
+async function setupCad(dev) { await setupCSC(dev, 'csc'); }
 async function setupHR(dev) {
   const server = await dev.gatt.connect();
   const service = await server.getPrimaryService(HRS);
@@ -936,10 +979,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 function withTimeout(p, ms) { return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('sin respuesta')), ms))]); }
 function afterConnect(label, dev) {
   if (label === 'Potencia') { powerDevice = dev; powerConnected = true; connectPowerBtn.disabled = true; updateStartAvailability(); btIds.power = dev.id; }
+  else if (label === 'Cadencia') { cadDevice = dev; connectCadBtn.disabled = true; btIds.cad = dev.id; }
   else { hrDevice = dev; connectHRBtn.disabled = true; connectHRBtn.textContent = 'Conectar FC'; hrShowAll = false; btIds.hr = dev.id; }
   try { localStorage.setItem(BT_KEY, JSON.stringify(btIds)); } catch (e) {}
 }
-function currentDev(label) { return label === 'Potencia' ? powerDevice : hrDevice; }
+function currentDev(label) { return label === 'Potencia' ? powerDevice : label === 'Cadencia' ? cadDevice : hrDevice; }
 function watchDisconnect(dev, label, setup) {
   if (dev._watched) return; dev._watched = true;
   dev.addEventListener('gattserverdisconnected', () => {
@@ -968,7 +1012,7 @@ async function reconnectLoop(dev, label, setup, quiet) {
       if (i === 6 || i % 30 === 0) {
         setStatus(label + ' sin señal: ' + hint + ' · sigo intentando solo', true);
         log(label + ': reintento ' + i + ' falló (' + e.message + '), sigo intentando');
-        if (label === 'Potencia') connectPowerBtn.disabled = false; else connectHRBtn.disabled = false;
+        (label === 'Potencia' ? connectPowerBtn : label === 'Cadencia' ? connectCadBtn : connectHRBtn).disabled = false;
       }
     }
   }
@@ -988,7 +1032,7 @@ async function autoConnectRemembered() {
   if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return;
   let devs = [];
   try { devs = await navigator.bluetooth.getDevices(); } catch (e) { return; }
-  const plan = [['Potencia', btIds.power, setupPower], ['FC', btIds.hr, setupHR]];
+  const plan = [['Potencia', btIds.power, setupPower], ['FC', btIds.hr, setupHR], ['Cadencia', btIds.cad, setupCad]];
   for (const [label, id, setup] of plan) {
     const dev = id && devs.find(d => d.id === id);
     if (!dev || currentDev(label)) continue;
@@ -1002,7 +1046,7 @@ async function autoConnectRemembered() {
 connectPowerBtn.onclick = async () => {
   try {
     setStatus('Buscando potenciómetro…');
-    const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [CPS] });
+    const dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [CPS, CSC] });
     log('Seleccionado: ' + (dev.name || dev.id));
     await setupPower(dev);
     watchDisconnect(dev, 'Potencia', setupPower);
@@ -1049,6 +1093,43 @@ connectHRBtn.onclick = async () => {
   }
 };
 
+const connectCadBtn = $('connectCadBtn');
+connectCadBtn.onclick = async () => {
+  try {
+    setStatus('Buscando sensor de cadencia…');
+    const dev = await navigator.bluetooth.requestDevice({ filters: [{ services: [CSC] }], optionalServices: [CSC] });
+    await setupCad(dev);
+    watchDisconnect(dev, 'Cadencia', setupCad);
+    afterConnect('Cadencia', dev);
+    setStatus('Cadencia conectada'); log('Cadencia conectada: ' + (dev.name || dev.id));
+  } catch (e) { setStatus('Cadencia: ' + e.message, true); log('Error cadencia: ' + e.message); }
+};
+// si el rodillo ya manda cadencia, el botón se vuelve una marca
+setInterval(() => {
+  if (cadSeen && !cadDevice && !connectCadBtn.disabled) { connectCadBtn.disabled = true; connectCadBtn.textContent = 'Cadencia: del rodillo ✓'; }
+  if (!running && !liveCad() && cadEl.textContent !== '--' && Date.now() - lastCadTime > 4000) cadEl.textContent = '--';
+}, 2000);
+
+// ---------- aviso suave cuando la potencia queda muy por debajo del objetivo ----------
+const LOW_KEY = 'rodillo_alerta';
+let lowAlertOn = localStorage.getItem(LOW_KEY) !== 'off', lowLastBeep = 0, lowSince = 0;
+const lowAlertBtn = $('lowAlertBtn');
+function paintLowBtn() { lowAlertBtn.textContent = lowAlertOn ? '🔔' : '🔕'; lowAlertBtn.title = lowAlertOn ? 'Aviso de potencia baja: activado (toca para silenciar)' : 'Aviso de potencia baja: silenciado'; }
+lowAlertBtn.onclick = () => { lowAlertOn = !lowAlertOn; try { localStorage.setItem(LOW_KEY, lowAlertOn ? 'on' : 'off'); } catch (e) {} paintLowBtn(); if (lowAlertOn) lowTone(); };
+paintLowBtn();
+// dos notas suaves que bajan (tipo "uh-oh"), volumen bajo
+function lowTone() { beep(523, 0.18, 0.07); setTimeout(() => beep(392, 0.28, 0.07), 200); }
+function checkLowPower(step) {
+  if (!lowAlertOn || !step || !step.t || (current && current.kind === 'ramp')) { lowSince = 0; return; }
+  const inStep = step.d - remaining;                  // segundos dentro del intervalo
+  const last = samples.slice(-5), avg = last.reduce((a, r) => a + r.p, 0) / (last.length || 1);
+  const low = inStep >= 15 && avg < step.t * 0.85 && step.t - avg >= 10;
+  const now = Date.now();
+  if (!low) { lowSince = 0; return; }
+  if (!lowSince) lowSince = now;
+  if (now - lowSince >= 3000 && now - lowLastBeep >= 8000) { lowTone(); lowLastBeep = now; }
+}
+
 // ---------- reloj (basado en tiempo real, no se atrasa) ----------
 function loop() {
   const now = performance.now();
@@ -1060,7 +1141,7 @@ function loop() {
 }
 
 function secondStep() {
-  const p = livePower(), h = liveHR(), step = workout[currentIndex];
+  const p = livePower(), h = liveHR(), c = liveCad(), step = workout[currentIndex];
   elapsed++;
   remaining--;
 
@@ -1069,10 +1150,11 @@ function secondStep() {
   powerMax = Math.max(powerMax, p);
   energyJ += p;
   if (h > 0) { hrSum += h; hrCount++; hrMax = Math.max(hrMax, h); }
+  if (c > 0) { cadSum += c; cadCount++; }
   const v = wattsToSpeedKmh(p);
   if (v > 0) { speedSum += v; speedCount++; distanceKm += v / 3600; }
 
-  samples.push({ s: elapsed, p, hr: h, tgt: step.t, step: step.n, v, dist: distanceKm });
+  samples.push({ s: elapsed, p, hr: h, cad: cadSeen ? c : null, tgt: step.t, step: step.n, v, dist: distanceKm });
   const last3 = samples.slice(-3);
   $('power3s').textContent = '3 s: ' + Math.round(last3.reduce((a, r) => a + r.p, 0) / last3.length) + ' W';
 
@@ -1083,6 +1165,8 @@ function secondStep() {
   speedEl.textContent = v.toFixed(1);
   avgSpeedEl.textContent = speedCount ? (speedSum / speedCount).toFixed(1) : '0.0';
   distanceEl.textContent = distanceKm.toFixed(2);
+  if (cadSeen) { cadEl.textContent = c; $('cadAvg').textContent = cadCount ? 'rpm · media ' + Math.round(cadSum / cadCount) : 'rpm'; }
+  checkLowPower(step);
   if (!p) powerEl.textContent = '--';
   if (!h && hrEl.textContent !== '--') hrEl.textContent = '--';
 
@@ -1322,9 +1406,9 @@ emailBtn.onclick = async () => {
 
 // ---------- exportar ----------
 csvBtn.onclick = () => {
-  const head = 'segundo,tiempo,potencia_w,fc_bpm,objetivo_w,intervalo,vel_est_kmh,dist_est_km';
+  const head = 'segundo,tiempo,potencia_w,fc_bpm,cadencia_rpm,objetivo_w,intervalo,vel_est_kmh,dist_est_km';
   const lines = samples.map(r => [
-    r.s, fmtTime(r.s), r.p, r.hr || '', r.tgt, '"' + r.step + '"', r.v.toFixed(1), r.dist.toFixed(3)
+    r.s, fmtTime(r.s), r.p, r.hr || '', r.cad == null ? '' : r.cad, r.tgt, '"' + r.step + '"', r.v.toFixed(1), r.dist.toFixed(3)
   ].join(','));
   download('rodillo_' + fileStamp() + '.csv',
     new Blob(['﻿' + head + '\n' + lines.join('\n')], { type: 'text/csv;charset=utf-8' }));
@@ -1339,6 +1423,7 @@ tcxBtn.onclick = () => {
     `<Trackpoint><Time>${iso(t0 + r.s * 1000)}</Time>` +
     `<DistanceMeters>${(r.dist * 1000).toFixed(1)}</DistanceMeters>` +
     (r.hr ? `<HeartRateBpm><Value>${r.hr}</Value></HeartRateBpm>` : '') +
+    (r.cad != null ? `<Cadence>${r.cad}</Cadence>` : '') +
     `<Extensions><ns3:TPX><ns3:Speed>${(r.v / 3.6).toFixed(2)}</ns3:Speed><ns3:Watts>${r.p}</ns3:Watts></ns3:TPX></Extensions>` +
     `</Trackpoint>`).join('\n');
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -1367,7 +1452,7 @@ function saveLastSession(done) {
     localStorage.setItem(LAST_KEY, JSON.stringify({
       v: 1, done, id: sessionSelect.value, name: current.name, kind: current.kind,
       startedAt: (startedAt || new Date()).toISOString(), ftp: FTP, finishedEarly,
-      workout, samples: samples.map(r => [r.s, r.p, r.hr, r.tgt, r.step, +r.v.toFixed(2), +r.dist.toFixed(4)])
+      workout, samples: samples.map(r => [r.s, r.p, r.hr, r.tgt, r.step, +r.v.toFixed(2), +r.dist.toFixed(4), r.cad])
     }));
   } catch (e) { log('No se pudo guardar la sesión: ' + e.message); }
 }
@@ -1384,11 +1469,12 @@ function restoreLastSession() {
   resetStats();
   startedAt = new Date(o.startedAt);
   finishedEarly = !!o.finishedEarly;
-  samples = o.samples.map(a => ({ s: a[0], p: a[1], hr: a[2], tgt: a[3], step: a[4], v: a[5], dist: a[6] }));
+  samples = o.samples.map(a => ({ s: a[0], p: a[1], hr: a[2], tgt: a[3], step: a[4], v: a[5], dist: a[6], cad: a[7] ?? null }));
   for (const r of samples) {
     if (r.p > 0) { powerSum += r.p; powerCount++; }
     powerMax = Math.max(powerMax, r.p); energyJ += r.p;
     if (r.hr > 0) { hrSum += r.hr; hrCount++; hrMax = Math.max(hrMax, r.hr); }
+    if (r.cad > 0) { cadSum += r.cad; cadCount++; }
     if (r.v > 0) { speedSum += r.v; speedCount++; }
   }
   elapsed = samples[samples.length - 1].s;
@@ -1452,8 +1538,8 @@ function buildFit() {
   data(0, [4, 255, 0, 12345, t0]);
   define(1, 21, [[253, 0x86], [0, 0x00], [1, 0x00]]);                               // event
   data(1, [t0, 0, 0]);
-  define(2, 20, [[253, 0x86], [7, 0x84], [3, 0x02], [5, 0x86], [6, 0x84]]);        // record
-  for (const r of samples) data(2, [t0 + r.s, r.p, HR(r.hr), Math.round(r.dist * 100000), Math.round(r.v / 3.6 * 1000)]);
+  define(2, 20, [[253, 0x86], [7, 0x84], [3, 0x02], [4, 0x02], [5, 0x86], [6, 0x84]]);        // record
+  for (const r of samples) data(2, [t0 + r.s, r.p, HR(r.hr), r.cad == null ? 0xFF : Math.min(254, r.cad), Math.round(r.dist * 100000), Math.round(r.v / 3.6 * 1000)]);
   data(1, [tEnd, 0, 4]);
   const common = [[253, 0x86], [2, 0x86], [7, 0x86], [8, 0x86], [9, 0x86], [11, 0x84]];
   define(3, 19, [...common, [19, 0x84], [20, 0x84], [15, 0x02], [16, 0x02], [0, 0x00], [1, 0x00], [25, 0x00]]); // lap
