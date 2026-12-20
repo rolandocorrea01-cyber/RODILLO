@@ -518,6 +518,8 @@ let cad = 0, lastCadTime = 0, cadSeen = false, cadDevice = null, cadSum = 0, cad
 const crankPrev = {};
 // cadencia a partir de vueltas acumuladas del pedal (rodillo o sensor): rpm = Δvueltas / Δtiempo
 function crankUpdate(src, revs, t1024) {
+  // si hay un sensor de cadencia aparte conectado, manda él; se ignora la del rodillo
+  if (cadDevice && cadDevice.gatt.connected && src !== 'csc') return;
   const now = Date.now(), pr = crankPrev[src];
   cadSeen = true; lastCadTime = now;
   if (!pr) { crankPrev[src] = { revs, t: t1024, changed: now }; return; }
@@ -1105,12 +1107,13 @@ connectCadBtn.onclick = async () => {
     await setupCad(dev);
     watchDisconnect(dev, 'Cadencia', setupCad);
     afterConnect('Cadencia', dev);
+    connectCadBtn.textContent = 'Cadencia: sensor ✓';
     setStatus('Cadencia conectada'); log('Cadencia conectada: ' + (dev.name || dev.id));
   } catch (e) { setStatus('Cadencia: ' + e.message, true); log('Error cadencia: ' + e.message); }
 };
 // si el rodillo ya manda cadencia, el botón se vuelve una marca
 setInterval(() => {
-  if (cadSeen && !cadDevice && !connectCadBtn.disabled) { connectCadBtn.disabled = true; connectCadBtn.textContent = 'Cadencia: del rodillo ✓'; }
+  if (cadSeen && !cadDevice && connectCadBtn.textContent === 'Conectar cadencia') { connectCadBtn.textContent = 'Cadencia: del rodillo ✓ · conectar sensor'; }
   if (!running && !liveCad() && cadEl.textContent !== '--' && Date.now() - lastCadTime > 4000) cadEl.textContent = '--';
 }, 2000);
 
