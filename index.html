@@ -934,7 +934,7 @@ async function setupPower(dev) {
   const ch = await service.getCharacteristic(CPM);
   await ch.startNotifications();
   // la cadencia por el servicio CSC se pide después y solo si el rodillo no la manda junto con la potencia
-  setTimeout(() => { if (!cadSeen && dev.gatt.connected) setupCSC(dev, 'rodillo').catch(e => log('Cadencia del rodillo no disponible: ' + e.message)); }, 6000);
+  setTimeout(() => { if (!cadSeen && dev.gatt.connected) setupCSC(dev, 'rodillo').then(() => log('Rodillo: servicio de cadencia (CSC) activado')).catch(e => log('Cadencia del rodillo no disponible: ' + e.message)); }, 6000);
   if (ch._rodillo) return; ch._rodillo = true;
   ch.addEventListener('characteristicvaluechanged', ev => {
     const v = ev.target.value;
@@ -944,6 +944,7 @@ async function setupPower(dev) {
     updatePowerColor();
     try {
       const fl = v.getUint16(0, true);
+      if (!dev._flagsLogged) { dev._flagsLogged = true; log('Rodillo manda: flags 0x' + fl.toString(16) + ', ' + v.byteLength + ' bytes · ' + ((fl & 0x20) ? 'incluye vueltas del pedal (cadencia)' : 'sin datos de cadencia')); }
       let off = 4;
       if (fl & 0x01) off += 1; if (fl & 0x04) off += 2; if (fl & 0x10) off += 6;
       if ((fl & 0x20) && v.byteLength >= off + 4) crankUpdate('cpm', v.getUint16(off, true), v.getUint16(off + 2, true));
