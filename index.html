@@ -135,6 +135,7 @@
   <button id="ftpSaveBtn" class="secondary">Guardar FTP</button>
   <button id="connectPowerBtn">Conectar Potencia</button>
   <button id="connectHRBtn">Conectar FC</button>
+  <button id="antBtn" class="secondary" title="Lee sensores ANT+ (GSC 10, rodillo, banda) con la llave USB ANT">📡 ANT+ USB</button>
   <button id="connectCadBtn" class="secondary" title="Solo si tienes un sensor de cadencia aparte; si el rodillo la manda, se toma sola">Conectar cadencia</button>
   <button id="openBitacoraBtn" class="ok" title="Tu historial, curva de potencia y récords">Mi Bitácora</button>
   <button id="videoBtn" class="secondary" title="Ver una transmisión mientras entrenas">📺 Video</button>
@@ -520,6 +521,7 @@ const crankPrev = {};
 function crankUpdate(src, revs, t1024) {
   // si hay un sensor de cadencia aparte conectado, manda él; se ignora la del rodillo
   if (cadDevice && cadDevice.gatt.connected && src !== 'csc') return;
+  if (src !== 'ant' && src !== 'csc' && Date.now() - antCadTime < 5000) return;   // el GSC 10 por ANT+ manda sobre el rodillo
   const now = Date.now(), pr = crankPrev[src];
   cadSeen = true; lastCadTime = now;
   if (!pr) { crankPrev[src] = { revs, t: t1024, changed: now }; return; }
@@ -1117,6 +1119,119 @@ setInterval(() => {
   if (cadSeen && !cadDevice && connectCadBtn.textContent === 'Conectar cadencia') { connectCadBtn.textContent = 'Cadencia: del rodillo ✓ · conectar sensor'; }
   if (!running && !liveCad() && cadEl.textContent !== '--' && Date.now() - lastCadTime > 4000) cadEl.textContent = '--';
 }, 2000);
+
+// ---------- ANT+ por llave USB (WebUSB: USB2 / USB-m · WebSerial: llave USB1 vieja) ----------
+let antCadTime = 0, antPowerTime = 0, antHRTime = 0, antIO = null;
+const ANT_KEY = [0xB9, 0xA5, 0x21, 0xFB, 0xBD, 0x72, 0xC3, 0x45];
+// canal: tipo de equipo ANT+ y periodo de mensajes
+const ANT_CH = [
+  { type: 121, period: 8086, name: 'Velocidad/Cadencia (GSC 10)' },
+  { type: 122, period: 8102, name: 'Cadencia' },
+  { type: 11,  period: 8182, name: 'Potencia' },
+  { type: 120, period: 8070, name: 'FC' }
+];
+function antMsg(id, data) {
+  const m = [0xA4, data.length, id, ...data];
+  m.push(m.reduce((a, b) => a ^ b, 0));
+  return new Uint8Array(m);
+}
+const antSeen = {};
+function antData(ch, d) {
+  const c = ANT_CH[ch]; if (!c) return;
+  if (!antSeen[ch]) { antSeen[ch] = true; log('ANT+: recibiendo ' + c.name); setStatus('ANT+: ' + c.name + ' conectado'); }
+  const now = Date.now();
+  if (c.type === 121) { antCadTime = now; crankUpdate('ant', d[2] | d[3] << 8, d[0] | d[1] << 8); }
+  else if (c.type === 122) { antCadTime = now; crankUpdate('ant', d[6] | d[7] << 8, d[4] | d[5] << 8); }
+  else if (c.type === 11 && d[0] === 0x10) {
+    if (powerDevice && powerDevice.gatt.connected && now - lastPowerTime < 3000 && now - antPowerTime > 3000) return; // manda el Bluetooth si está vivo
+    antPowerTime = now;
+    power = d[6] | d[7] << 8; lastPowerTime = now;
+    powerEl.textContent = power; updatePowerColor();
+    if (!powerConnected) { powerConnected = true; connectPowerBtn.disabled = true; updateStartAvailability(); }
+  }
+  else if (c.type === 120) {
+    if (hrDevice && hrDevice.gatt.connected && now - lastHRTime < 3000 && now - antHRTime > 3000) return;
+    if (d[7] > 30 && d[7] < 220) { antHRTime = now; hr = d[7]; lastHRTime = now; hrEl.textContent = hr; }
+  }
+}
+function antParse(buf) {
+  let i = 0;
+  while (i < buf.length) {
+    if (buf[i] !== 0xA4) { i++; continue; }
+    if (i + 4 > buf.length) break;
+    const len = buf[i + 1], end = i + 4 + len;
+    if (end > buf.length) break;
+    const id = buf[i + 2], d = buf.slice(i + 3, i + 3 + len);
+    if ((id === 0x4E || id === 0x4F) && len >= 9) antData(d[0], d.slice(1, 9));
+    i = end;
+  }
+  return buf.slice(i);
+}
+async function antOpenUSB() {
+  const dev = await navigator.usb.requestDevice({ filters: [{ vendorId: 0x0FCF }] });
+  await dev.open();
+  if (dev.configuration === null) await dev.selectConfiguration(1);
+  await dev.claimInterface(0);
+  const alt = dev.configuration.interfaces[0].alternate;
+  const epIn = alt.endpoints.find(e => e.direction === 'in').endpointNumber;
+  const epOut = alt.endpoints.find(e => e.direction === 'out').endpointNumber;
+  return {
+    name: dev.productName || 'llave ANT USB',
+    write: m => dev.transferOut(epOut, m),
+    read: async () => { const r = await dev.transferIn(epIn, 64); return new Uint8Array(r.data.buffer); },
+    close: () => dev.close()
+  };
+}
+async function antOpenSerial() {
+  const port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x10C4 }, { usbVendorId: 0x0FCF }] });
+  await port.open({ baudRate: 115200 });
+  const w = port.writable.getWriter(), r = port.readable.getReader();
+  return { name: 'llave ANT USB (serie)', write: m => w.write(m), read: async () => (await r.read()).value || new Uint8Array(), close: () => port.close() };
+}
+async function antStart() {
+  let io = null, err = null;
+  if (navigator.usb) { try { io = await antOpenUSB(); } catch (e) { err = e; } }
+  if (!io && navigator.serial && (!err || err.name !== 'NotFoundError')) { try { io = await antOpenSerial(); } catch (e) { err = e; } }
+  if (!io && err && err.name === 'NotFoundError' && navigator.serial) {
+    if (confirm('No se eligió una llave ANT USB. ¿Buscarla como llave antigua (puerto serie)?')) { try { io = await antOpenSerial(); } catch (e) { err = e; } }
+  }
+  if (!io) throw err || new Error('Este navegador no permite USB');
+  antIO = io;
+  const w = m => io.write(m);
+  await w(antMsg(0x4A, [0])); await sleep(600);                  // reset
+  await w(antMsg(0x46, [0, ...ANT_KEY])); await sleep(60);         // llave de red ANT+
+  for (let ch = 0; ch < ANT_CH.length; ch++) {
+    const c = ANT_CH[ch];
+    await w(antMsg(0x42, [ch, 0x00, 0])); await sleep(40);          // canal esclavo
+    await w(antMsg(0x51, [ch, 0, 0, c.type, 0])); await sleep(40);  // cualquier equipo de ese tipo
+    await w(antMsg(0x43, [ch, c.period & 0xFF, c.period >> 8])); await sleep(40);
+    await w(antMsg(0x45, [ch, 57])); await sleep(40);               // 2457 MHz
+    await w(antMsg(0x44, [ch, 0xFF])); await sleep(40);             // buscar sin límite
+    await w(antMsg(0x4B, [ch])); await sleep(40);                   // abrir
+  }
+  log('ANT+: ' + io.name + ' lista, buscando sensores (pedalea)');
+  setStatus('ANT+ listo: pedalea para despertar los sensores');
+  antBtn.textContent = '📡 ANT+ ✓'; antBtn.disabled = true;
+  let pend = new Uint8Array();
+  (async () => {
+    try {
+      for (;;) {
+        const chunk = await io.read();
+        const b = new Uint8Array(pend.length + chunk.length); b.set(pend); b.set(chunk, pend.length);
+        pend = antParse(b);
+      }
+    } catch (e) { log('ANT+ desconectada: ' + e.message); setStatus('Llave ANT+ desconectada', true); antBtn.textContent = '📡 ANT+ USB'; antBtn.disabled = false; antIO = null; }
+  })();
+}
+const antBtn = $('antBtn');
+if (!navigator.usb && !navigator.serial) antBtn.style.display = 'none';
+antBtn.onclick = () => antStart().catch(e => {
+  if (e.name === 'NotFoundError') { setStatus('No se eligió la llave ANT+', true); return; }
+  const msg = e.name === 'SecurityError' || /access|claim|denied/i.test(e.message)
+    ? 'Windows no deja usar la llave: instala el controlador WinUSB con Zadig (ver instrucciones)'
+    : e.message;
+  setStatus('ANT+: ' + msg, true); log('Error ANT+: ' + e.name + ' ' + e.message);
+});
 
 // ---------- aviso suave cuando la potencia queda muy por debajo del objetivo ----------
 const LOW_KEY = 'rodillo_alerta';
