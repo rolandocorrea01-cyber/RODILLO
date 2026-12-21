@@ -1140,7 +1140,15 @@ function antData(ch, d) {
   const c = ANT_CH[ch]; if (!c) return;
   if (!antSeen[ch]) { antSeen[ch] = true; log('ANT+: recibiendo ' + c.name); setStatus('ANT+: ' + c.name + ' conectado'); }
   const now = Date.now();
-  if (c.type === 121) { antCadTime = now; crankUpdate('ant', d[2] | d[3] << 8, d[0] | d[1] << 8); }
+  if (c.type === 121) {
+    antCadTime = now; crankUpdate('ant', d[2] | d[3] << 8, d[0] | d[1] << 8);
+    // diagnóstico: datos crudos del GSC 10 cada 5 s durante el primer minuto
+    if (!antSeen.t0) antSeen.t0 = now;
+    if (now - antSeen.t0 < 60000 && now - (antSeen.tl || 0) > 5000) {
+      antSeen.tl = now;
+      log('GSC 10 crudo · pedal: vueltas ' + (d[2] | d[3] << 8) + ', tiempo ' + (d[0] | d[1] << 8) + ' · rueda: vueltas ' + (d[6] | d[7] << 8) + ' · cad. calculada ' + cad);
+    }
+  }
   else if (c.type === 122) { antCadTime = now; crankUpdate('ant', d[6] | d[7] << 8, d[4] | d[5] << 8); }
   else if (c.type === 11 && d[0] === 0x10) {
     if (powerDevice && powerDevice.gatt.connected && now - lastPowerTime < 3000 && now - antPowerTime > 3000) return; // manda el Bluetooth si está vivo
