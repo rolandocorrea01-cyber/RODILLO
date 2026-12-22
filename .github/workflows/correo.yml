@@ -1,0 +1,50 @@
+# Manda por correo el FIT y el JPG de cada sesión que la app del rodillo sube a correo/<fecha>/
+# Requiere en Settings > Secrets and variables > Actions:
+#   GMAIL_USER          tu correo de Gmail
+#   GMAIL_APP_PASSWORD  contraseña de aplicación de Gmail (16 letras)
+name: Enviar sesión por correo
+on:
+  push:
+    branches: [main]
+    paths: ['correo/**/listo.json']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: correo
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enviar correos pendientes
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import os, json, glob, smtplib, mimetypes
+          from email.message import EmailMessage
+          user, pwd = os.environ['GMAIL_USER'], os.environ['GMAIL_APP_PASSWORD']
+          pendientes = sorted(glob.glob('correo/*/listo.json'))
+          if not pendientes: print('Nada pendiente')
+          with smtplib.SMTP_SSL('smtp.gmail.com', 465) as s:
+              s.login(user, pwd)
+              for f in pendientes:
+                  d = os.path.dirname(f)
+                  info = json.load(open(f, encoding='utf-8'))
+                  m = EmailMessage()
+                  m['From'], m['To'] = user, user
+                  m['Subject'] = info.get('asunto', 'Sesión de rodillo')
+                  m.set_content(info.get('cuerpo', ''))
+                  for a in sorted(glob.glob(d + '/*.fit') + glob.glob(d + '/*.jpg')):
+                      t = mimetypes.guess_type(a)[0] or 'application/octet-stream'
+                      m.add_attachment(open(a, 'rb').read(), maintype=t.split('/')[0], subtype=t.split('/')[1], filename=os.path.basename(a))
+                  s.send_message(m)
+                  print('Enviado', d)
+                  os.system('git rm -rq "' + d + '"')
+          PY
+      - name: Limpiar archivos ya enviados
+        run: |
+          git config user.name "rodillo-bot"
+          git config user.email "rodillo-bot@users.noreply.github.com"
+          git diff --cached --quiet || (git commit -m "Correo: limpiar sesiones enviadas" && git push)
