@@ -2145,7 +2145,13 @@ function apiHeaders(accept){
 
 // Descarga datos.json (null si aún no existe)
 async function bajarRemoto(){
-  const r = await fetch(apiUrl() + '?ref=' + SYNC_BRANCH + '&t=' + Date.now(), { headers: apiHeaders('application/vnd.github.raw+json'), cache: 'no-store' });
+  let r = await fetch(apiUrl() + '?ref=' + SYNC_BRANCH + '&t=' + Date.now(), { headers: apiHeaders('application/vnd.github.raw+json'), cache: 'no-store' });
+  // token vencido o borrado: el repo es público, así que igual se puede leer sin token
+  if (r.status === 401 && syncCfg.token){
+    const h = apiHeaders('application/vnd.github.raw+json'); delete h['Authorization'];
+    r = await fetch(apiUrl() + '?ref=' + SYNC_BRANCH + '&t=' + Date.now(), { headers: h, cache: 'no-store' });
+    if (r.ok) setTimeout(() => syncEstado('Sesiones al día, pero el token guardado aquí ya no sirve: bórralo con ✕ (para ver no hace falta) o pega uno nuevo para subir', true), 50);
+  }
   if (r.status === 404) return null;
   if (!r.ok) throw new Error('GitHub respondió ' + r.status);
   return JSON.parse(await r.text());
@@ -2241,7 +2247,7 @@ async function sincronizarGitHub(){
     if (traidas) showToast(`${traidas} sesión(es) traídas de GitHub`);
     sincronizando = false;
     if (syncCfg.token && faltanArriba) await subirRemoto(false);
-    else syncEstado(remoto ? `Al día con GitHub · ${sessions.length} sesiones` : (syncCfg.token ? 'Aún no hay datos.json en el repo' : 'Configura el token para subir tus sesiones'));
+    else if (!document.getElementById('syncStatus').textContent.includes('ya no sirve')) syncEstado(remoto ? `Al día con GitHub · ${sessions.length} sesiones` : (syncCfg.token ? 'Aún no hay datos.json en el repo' : 'Configura el token para subir tus sesiones'));
   }catch(e){
     syncEstado('No se pudo sincronizar: ' + e.message + (/401/.test(e.message) ? ' · el token no es válido: cópialo completo (empieza con github_pat_) o crea uno nuevo' : ''), true);
   }finally{
