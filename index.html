@@ -521,7 +521,7 @@ const crankPrev = {};
 function crankUpdate(src, revs, t1024) {
   // si hay un sensor de cadencia aparte conectado, manda él; se ignora la del rodillo
   if (cadDevice && cadDevice.gatt.connected && src !== 'csc') return;
-  if (src !== 'ant' && src !== 'antw' && src !== 'csc' && Date.now() - antCadTime < 5000) return;   // el GSC 10 por ANT+ manda sobre el rodillo
+  if (src !== 'ant' && src !== 'csc' && Date.now() - antCadTime < 5000) return;   // el GSC 10 por ANT+ manda sobre el rodillo
   const now = Date.now(), pr = crankPrev[src];
   cadSeen = true; lastCadTime = now;
   if (!pr) { crankPrev[src] = { revs, t: t1024, changed: now }; return; }
@@ -1141,16 +1141,7 @@ function antData(ch, d) {
   if (!antSeen[ch]) { antSeen[ch] = true; log('ANT+: recibiendo ' + c.name); setStatus('ANT+: ' + c.name + ' conectado'); }
   const now = Date.now();
   if (c.type === 121) {
-    antCadTime = now;
-    // En rodillo de tracción directa no hay rueda: si el imán pasa por la antena (contador de "rueda")
-    // y no por el frente (contador de pedal), se usa la antena como cadencia.
-    const pRev = d[2] | d[3] << 8, wRev = d[6] | d[7] << 8;
-    if (antSeen.pRev !== pRev) { antSeen.pRev = pRev; antSeen.pCh = now; }
-    if (antSeen.wRev !== wRev) { if (antSeen.wRev != null) antSeen.wCh = now; antSeen.wRev = wRev; }
-    const usarAntena = now - (antSeen.pCh || 0) > 5000 && now - (antSeen.wCh || 0) < 5000;
-    if (usarAntena !== !!antSeen.antena) { antSeen.antena = usarAntena; if (usarAntena) log('GSC 10: el imán pasa por la antena; se usa como cadencia'); }
-    if (usarAntena) crankUpdate('antw', wRev, d[4] | d[5] << 8);
-    else crankUpdate('ant', pRev, d[0] | d[1] << 8);
+    antCadTime = now; crankUpdate('ant', d[2] | d[3] << 8, d[0] | d[1] << 8);
     // diagnóstico: datos crudos del GSC 10 cada 5 s durante el primer minuto
     if (!antSeen.t0) antSeen.t0 = now;
     if (now - antSeen.t0 < 60000 && now - (antSeen.tl || 0) > 5000) {
