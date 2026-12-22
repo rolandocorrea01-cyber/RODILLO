@@ -459,7 +459,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
         El repo es público: cualquiera con el enlace puede ver estos datos. El token queda guardado solo en este navegador.
       </div>
       <label style="display:block;margin-top:10px;font-size:12px;">Token de GitHub (fine-grained, permiso Contents: Read and write solo para este repo)</label>
-      <input id="syncToken" type="password" autocomplete="off" placeholder="github_pat_…" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--border,#333);background:var(--surface-2,#222);color:var(--text,#eee);">
+      <div style="display:flex;gap:6px;align-items:center">
+      <input id="syncToken" type="password" autocomplete="off" placeholder="github_pat_…" style="flex:1;width:100%;padding:8px;border-radius:8px;border:1px solid var(--border,#333);background:var(--surface-2,#222);color:var(--text,#eee);">
+      <button type="button" id="syncTokenVer" title="Ver / ocultar el token" style="padding:8px 10px;border-radius:8px">👁</button>
+      <button type="button" id="syncTokenBorrar" title="Borrar el token del campo" style="padding:8px 10px;border-radius:8px">✕</button>
+      </div>
+      <div id="syncTokenInfo" style="font-size:.8rem;opacity:.75;margin-top:4px"></div>
       <label style="display:block;margin-top:8px;font-size:12px;">Repositorio</label>
       <input id="syncRepo" type="text" value="rolandocorrea01-cyber/RODILLO" style="width:100%;padding:8px;border-radius:8px;border:1px solid var(--border,#333);background:var(--surface-2,#222);color:var(--text,#eee);">
       <div style="display:flex;gap:8px;margin-top:10px;">
@@ -2246,6 +2251,15 @@ async function sincronizarGitHub(){
 
 (function initSyncUI(){
   const tok = document.getElementById('syncToken'), repo = document.getElementById('syncRepo');
+  const info = document.getElementById('syncTokenInfo');
+  const revisar = () => {
+    const t = tok.value.replace(/\s+/g, '');
+    info.textContent = !t ? '' : (t.startsWith('github_pat_') ? '' : '⚠ Debe empezar con github_pat_ · ') + t.length + ' caracteres' + (t.length > 100 ? ' (parece que hay dos tokens pegados: bórralo con ✕ y pega solo el nuevo)' : '');
+  };
+  tok.addEventListener('input', revisar);
+  document.getElementById('syncTokenVer').addEventListener('click', () => { tok.type = tok.type === 'password' ? 'text' : 'password'; });
+  document.getElementById('syncTokenBorrar').addEventListener('click', () => { tok.value = ''; revisar(); tok.focus(); });
+  setTimeout(revisar, 0);
   if (syncCfg.token) tok.value = syncCfg.token;
   if (syncCfg.repo) repo.value = syncCfg.repo;
   syncEstado(syncCfg.token ? '' : 'Configura el token para subir tus sesiones');
