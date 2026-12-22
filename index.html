@@ -1198,6 +1198,7 @@ async function antOpenSerial() {
 }
 async function antStart() {
   let io = null, err = null;
+  log('ANT+: buscando la llave USB…');
   if (navigator.usb) { try { io = await antOpenUSB(); } catch (e) { err = e; } }
   if (!io && navigator.serial && (!err || err.name !== 'NotFoundError')) { try { io = await antOpenSerial(); } catch (e) { err = e; } }
   if (!io && err && err.name === 'NotFoundError' && navigator.serial) {
@@ -1205,7 +1206,8 @@ async function antStart() {
   }
   if (!io) throw err || new Error('Este navegador no permite USB');
   antIO = io;
-  const w = m => io.write(m);
+  log('ANT+: llave abierta (' + io.name + '), configurando…');
+  const w = m => withTimeout(io.write(m), 3000).catch(e => { throw new Error('la llave no responde (' + e.message + '): desconéctala y vuelve a conectarla'); });
   await w(antMsg(0x4A, [0])); await sleep(600);                  // reset
   await w(antMsg(0x46, [0, ...ANT_KEY])); await sleep(60);         // llave de red ANT+
   for (let ch = 0; ch < ANT_CH.length; ch++) {
@@ -1234,7 +1236,7 @@ async function antStart() {
 const antBtn = $('antBtn');
 if (!navigator.usb && !navigator.serial) antBtn.style.display = 'none';
 antBtn.onclick = () => antStart().catch(e => {
-  if (e.name === 'NotFoundError') { setStatus('No se eligió la llave ANT+', true); return; }
+  if (e.name === 'NotFoundError') { setStatus('No se eligió la llave ANT+', true); log('ANT+: no se eligió ninguna llave en el cuadro'); return; }
   const msg = e.name === 'SecurityError' || /access|claim|denied/i.test(e.message)
     ? 'Windows no deja usar la llave: instala el controlador WinUSB con Zadig (ver instrucciones)'
     : e.message;
