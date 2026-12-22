@@ -135,8 +135,8 @@
   <button id="ftpSaveBtn" class="secondary">Guardar FTP</button>
   <button id="connectPowerBtn">Conectar Potencia</button>
   <button id="connectHRBtn">Conectar FC</button>
-  <button id="antBtn" class="secondary" title="Lee sensores ANT+ (GSC 10, rodillo, banda) con la llave USB ANT">📡 ANT+ USB</button>
-  <button id="connectCadBtn" class="secondary" title="Solo si tienes un sensor de cadencia aparte; si el rodillo la manda, se toma sola">Conectar cadencia</button>
+  <button id="antBtn" class="secondary" title="Lee sensores ANT+ (GSC 10, rodillo, banda) con la llave USB ANT">📡 Cadencia GSC 10 (ANT+ USB)</button>
+  <button id="connectCadBtn" class="secondary" title="Solo si tienes un sensor de cadencia aparte; si el rodillo la manda, se toma sola">Cadencia Bluetooth</button>
   <button id="openBitacoraBtn" class="ok" title="Tu historial, curva de potencia y récords">Mi Bitácora</button>
   <button id="videoBtn" class="secondary" title="Ver una transmisión mientras entrenas">📺 Video</button>
 </div>
@@ -1116,7 +1116,7 @@ connectCadBtn.onclick = async () => {
 };
 // si el rodillo ya manda cadencia, el botón se vuelve una marca
 setInterval(() => {
-  if (cadSeen && !cadDevice && connectCadBtn.textContent === 'Conectar cadencia') { connectCadBtn.textContent = 'Cadencia: del rodillo ✓ · conectar sensor'; }
+  if (cadSeen && !cadDevice && connectCadBtn.textContent === 'Cadencia Bluetooth' && false) { connectCadBtn.textContent = 'Cadencia Bluetooth'; }
   if (!running && !liveCad() && cadEl.textContent !== '--' && Date.now() - lastCadTime > 4000) cadEl.textContent = '--';
 }, 2000);
 
@@ -1228,7 +1228,7 @@ async function antStart() {
         const b = new Uint8Array(pend.length + chunk.length); b.set(pend); b.set(chunk, pend.length);
         pend = antParse(b);
       }
-    } catch (e) { log('ANT+ desconectada: ' + e.message); setStatus('Llave ANT+ desconectada', true); antBtn.textContent = '📡 ANT+ USB'; antBtn.disabled = false; antIO = null; }
+    } catch (e) { log('ANT+ desconectada: ' + e.message); setStatus('Llave ANT+ desconectada', true); antBtn.textContent = '📡 Cadencia GSC 10 (ANT+ USB)'; antBtn.disabled = false; antIO = null; }
   })();
 }
 const antBtn = $('antBtn');
