@@ -2134,7 +2134,7 @@ function syncRepo(){ return (syncCfg.repo || 'rolandocorrea01-cyber/RODILLO').tr
 function apiUrl(){ return `https://api.github.com/repos/${syncRepo()}/contents/${SYNC_PATH}`; }
 function apiHeaders(accept){
   const h = { 'Accept': accept, 'X-GitHub-Api-Version': '2022-11-28' };
-  if (syncCfg.token) h['Authorization'] = 'Bearer ' + syncCfg.token.trim();
+  if (syncCfg.token) h['Authorization'] = 'Bearer ' + syncCfg.token.replace(/\s+/g, '');
   return h;
 }
 
@@ -2238,7 +2238,7 @@ async function sincronizarGitHub(){
     if (syncCfg.token && faltanArriba) await subirRemoto(false);
     else syncEstado(remoto ? `Al día con GitHub · ${sessions.length} sesiones` : (syncCfg.token ? 'Aún no hay datos.json en el repo' : 'Configura el token para subir tus sesiones'));
   }catch(e){
-    syncEstado('No se pudo sincronizar: ' + e.message, true);
+    syncEstado('No se pudo sincronizar: ' + e.message + (/401/.test(e.message) ? ' · el token no es válido: cópialo completo (empieza con github_pat_) o crea uno nuevo' : ''), true);
   }finally{
     sincronizando = false;
   }
@@ -2250,7 +2250,7 @@ async function sincronizarGitHub(){
   if (syncCfg.repo) repo.value = syncCfg.repo;
   syncEstado(syncCfg.token ? '' : 'Configura el token para subir tus sesiones');
   document.getElementById('syncSaveBtn').addEventListener('click', async () => {
-    syncCfg = { token: tok.value.trim(), repo: repo.value.trim() || 'rolandocorrea01-cyber/RODILLO' };
+    syncCfg = { token: tok.value.replace(/\s+/g, ''), repo: repo.value.trim() || 'rolandocorrea01-cyber/RODILLO' };
     try{ localStorage.setItem(SYNC_KEY, JSON.stringify(syncCfg)); }catch(e){}
     await sincronizarGitHub();
   });
