@@ -1183,6 +1183,9 @@ async function antOpenUSB() {
   const alt = dev.configuration.interfaces[0].alternate;
   const epIn = alt.endpoints.find(e => e.direction === 'in').endpointNumber;
   const epOut = alt.endpoints.find(e => e.direction === 'out').endpointNumber;
+  // si la llave quedó "trabada" de una conexión anterior, se destraba antes de usarla
+  try { await dev.clearHalt('in', epIn); } catch (e) {}
+  try { await dev.clearHalt('out', epOut); } catch (e) {}
   return {
     name: dev.productName || 'llave ANT USB',
     write: m => dev.transferOut(epOut, m),
@@ -1207,7 +1210,7 @@ async function antStart() {
   if (!io) throw err || new Error('Este navegador no permite USB');
   antIO = io;
   log('ANT+: llave abierta (' + io.name + '), configurando…');
-  const w = m => withTimeout(io.write(m), 3000).catch(e => { throw new Error('la llave no responde (' + e.message + '): desconéctala y vuelve a conectarla'); });
+  const w = m => withTimeout(io.write(m), 8000).catch(e => { throw new Error('la llave no responde (' + e.message + '): desconéctala y vuelve a conectarla'); });
   await w(antMsg(0x4A, [0])); await sleep(600);                  // reset
   await w(antMsg(0x46, [0, ...ANT_KEY])); await sleep(60);         // llave de red ANT+
   for (let ch = 0; ch < ANT_CH.length; ch++) {
