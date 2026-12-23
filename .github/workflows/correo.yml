@@ -26,8 +26,11 @@ jobs:
           python3 - <<'PY'
           import os, json, glob, smtplib, mimetypes
           from email.message import EmailMessage
-          user, pwd = os.environ['GMAIL_USER'], os.environ['GMAIL_APP_PASSWORD']
-          para = os.environ.get('MAIL_TO') or user
+          user = os.environ.get('GMAIL_USER', '').strip()
+          pwd = os.environ.get('GMAIL_APP_PASSWORD', '').replace(' ', '').strip()
+          if not user or not pwd:
+              raise SystemExit('Faltan los secretos GMAIL_USER y/o GMAIL_APP_PASSWORD en Settings > Secrets and variables > Actions (pestaña Secrets, "New repository secret")')
+          para = (os.environ.get('MAIL_TO') or '').strip() or user
           pendientes = sorted(glob.glob('correo/*/listo.json'))
           if not pendientes: print('Nada pendiente')
           with smtplib.SMTP_SSL('smtp.gmail.com', 465) as s:
