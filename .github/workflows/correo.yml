@@ -2,6 +2,7 @@
 # Requiere en Settings > Secrets and variables > Actions:
 #   GMAIL_USER          tu correo de Gmail
 #   GMAIL_APP_PASSWORD  contraseña de aplicación de Gmail (16 letras)
+#   MAIL_TO             (opcional) correo que recibe; si falta, se manda a GMAIL_USER
 name: Enviar sesión por correo
 on:
   push:
@@ -20,11 +21,13 @@ jobs:
         env:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
         run: |
           python3 - <<'PY'
           import os, json, glob, smtplib, mimetypes
           from email.message import EmailMessage
           user, pwd = os.environ['GMAIL_USER'], os.environ['GMAIL_APP_PASSWORD']
+          para = os.environ.get('MAIL_TO') or user
           pendientes = sorted(glob.glob('correo/*/listo.json'))
           if not pendientes: print('Nada pendiente')
           with smtplib.SMTP_SSL('smtp.gmail.com', 465) as s:
@@ -33,7 +36,7 @@ jobs:
                   d = os.path.dirname(f)
                   info = json.load(open(f, encoding='utf-8'))
                   m = EmailMessage()
-                  m['From'], m['To'] = user, user
+                  m['From'], m['To'] = 'Rodillo de Rolo <' + user + '>', para
                   m['Subject'] = info.get('asunto', 'Sesión de rodillo')
                   m.set_content(info.get('cuerpo', ''))
                   for a in sorted(glob.glob(d + '/*.fit') + glob.glob(d + '/*.jpg')):
